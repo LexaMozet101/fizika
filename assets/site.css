@@ -155,7 +155,7 @@ p { margin: 0 0 1em; text-wrap: pretty; }
   body { font-size: 1rem; }
   .topic-hero { grid-template-columns: minmax(0, 1fr); }
   .hero-art { max-width: 420px; }
-  .crumbs { display: none; }
+  .crumbs > :not(:first-child) { display: none; }
   .xp-mini .xm-xp { display: none; }
 }
 @media (max-width: 440px) {

@@ -5,18 +5,28 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Интерференция в тонких плёнках — Физика насквозь</title>
 <meta name="description" content="Интерференция в тонких плёнках: теория по-научному и простыми словами, анимации, тест и задачи с решениями.">
+<link rel="icon" href="assets/icon.svg?v=383a139a" type="image/svg+xml">
+<link rel="canonical" href="https://lexamozet101.github.io/fizika/t-opt-thin-films.html">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ru_RU">
+<meta property="og:site_name" content="Физика насквозь">
+<meta property="og:title" content="Интерференция в тонких плёнках — Физика насквозь">
+<meta property="og:description" content="Интерференция в тонких плёнках: теория по-научному и простыми словами, анимации, тест и задачи с решениями.">
+<meta property="og:url" content="https://lexamozet101.github.io/fizika/t-opt-thin-films.html">
+<meta property="og:image" content="https://lexamozet101.github.io/fizika/assets/art/og-nasvoz.jpg">
+<meta name="twitter:card" content="summary_large_image">
 <script>(function(){var ok=["gold","neon","copper","notebook"],t='neon';try{var q=new URLSearchParams(location.search).get('theme'),c=q||localStorage.getItem('fizika.theme');if(ok.indexOf(c)>=0)t=c;}catch(e){}document.documentElement.setAttribute('data-theme',t);if(/[?&]embed=1/.test(location.search))document.documentElement.classList.add('embed');})();</script>
 <link rel="stylesheet" href="assets/fonts.css?v=2dc5d3d5">
 <link rel="stylesheet" href="assets/vendor/katex/katex.min.css?v=ede4551e">
-<link rel="stylesheet" href="assets/site.css?v=a17d7867">
+<link rel="stylesheet" href="assets/site.css?v=c8e82a10">
 </head>
 <body class="page-topic">
 <a class="skip" href="#main">Перейти к содержанию</a>
 <header class="topbar">
   <a class="brand" href="index.html"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 27 C 9 3, 19 3, 29 27" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12.5" cy="10.2" r="2.6" fill="currentColor"/><path d="M12.5 10.2 l7 -2.6" stroke="currentColor" stroke-width="1.6"/><path d="M19.5 7.6 l-2.6 -1.1 m2.6 1.1 l-1.6 2.2" stroke="currentColor" stroke-width="1.6" fill="none"/></svg><span>Физика насквозь</span></a>
-  <nav class="crumbs" aria-label="Где я"><a href="index.html#sec-opt">7. Оптика</a><span aria-hidden="true">/</span><span>Тема 3 из 7</span></nav>
+  <nav class="crumbs" aria-label="Где я"><a href="kurs.html">Курс</a><span aria-hidden="true">/</span><a href="kurs.html#sec-opt">7. Оптика</a><span aria-hidden="true">/</span><span>Тема 3 из 7</span></nav>
   <div class="topbar-tools">
-    <a class="xp-mini" href="index.html" data-xp-mini title="Твои очки и ранг"></a>
+    <a class="xp-mini" href="kurs.html" data-xp-mini title="Твои очки и ранг"></a>
     <button type="button" class="theme-btn" data-theme-open aria-expanded="false" aria-controls="theme-menu" aria-label="Оформление"><svg class="tb-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 2.5a7.5 7.5 0 0 1 0 15z" fill="currentColor"/></svg><span class="tb-text">Оформление</span></button>
     <div class="theme-menu" id="theme-menu" data-theme-menu hidden><p class="theme-menu-title">Оформление</p><ul><li><button type="button" data-set-theme="gold"><span class="swatch swatch-gold" aria-hidden="true"></span><span>Чёрное золото</span></button></li><li><button type="button" data-set-theme="neon"><span class="swatch swatch-neon" aria-hidden="true"></span><span>Неон</span></button></li><li><button type="button" data-set-theme="copper"><span class="swatch swatch-copper" aria-hidden="true"></span><span>Графит и медь</span></button></li><li><button type="button" data-set-theme="notebook"><span class="swatch swatch-notebook" aria-hidden="true"></span><span>Инженерная тетрадь</span></button></li></ul><a href="design.html">Сравнить все четыре</a></div>
   </div>
@@ -31,7 +41,7 @@
     <p class="hero-pre">Пригодится заранее: <a href="t-opt-interference.html">Интерференция света</a>, <a href="t-opt-geometric.html">Геометрическая оптика</a>.</p>
     <p class="hero-time">Около 165 минут, если читать вдумчиво и решать задачи.</p>
   </div>
-  <figure class="hero-art"><img class="hero-img art-gold" src="assets/art/opt-thin-films.neon.jpg?v=e1142035" alt="Экран терминала: кольца Ньютона" loading="lazy" decoding="async"><img class="hero-img art-neon" src="assets/art/opt-thin-films.neon.jpg?v=e1142035" alt="Экран терминала: кольца Ньютона" loading="lazy" decoding="async"><img class="hero-img art-copper" src="assets/art/opt-thin-films.neon.jpg?v=e1142035" alt="Экран терминала: кольца Ньютона" loading="lazy" decoding="async"><img class="hero-img art-notebook" src="assets/art/opt-thin-films.neon.jpg?v=e1142035" alt="Экран терминала: кольца Ньютона" loading="lazy" decoding="async"></figure>
+  <figure class="hero-art"><img class="hero-img art-gold" src="assets/art/opt-thin-films.neon.jpg?v=e1142035" alt="Экран терминала: кольца Ньютона" loading="lazy" decoding="async"><img class="hero-img art-neon" src="assets/art/opt-thin-films.neon.jpg?v=e1142035" alt="Экран терминала: кольца Ньютона" fetchpriority="high" decoding="async"><img class="hero-img art-copper" src="assets/art/opt-thin-films.neon.jpg?v=e1142035" alt="Экран терминала: кольца Ньютона" loading="lazy" decoding="async"><img class="hero-img art-notebook" src="assets/art/opt-thin-films.neon.jpg?v=e1142035" alt="Экран терминала: кольца Ньютона" loading="lazy" decoding="async"></figure>
 </section>
 <div class="topic-body">
   <aside class="rail" aria-label="Содержание темы">
