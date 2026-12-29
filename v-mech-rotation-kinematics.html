@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="ru">
+<!-- Made with the Bang Motion skill by Bang Tutorial (https://youtube.com/bangtutorial) - MIT -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ролик: один угол на всё тело — от диска к колесу</title>
+<!--
+  Ролик к теме «Движение по окружности и вращение». 51 с, 16:9, без звука.
+  Главная мысль: угол поворота и ω общие для всех точек тела, а скорость и ускорение растут с расстоянием до оси.
+  Потом тот же диск ставится на дорогу и катится: низ колеса стоит, верх едет вдвое быстрее центра, точка обода рисует циклоиду.
+  Всё, что видно в кадре, считается из времени шкалы tl.time() (никаких Date.now / Math.random),
+  поэтому кадр всегда один и тот же: можно листать (?debug=1) и снимать покадрово (?clean=1).
+  Цвета и шрифты берутся из оформления сайта: ?theme=..., тема страницы-родителя (iframe) или сохранённая тема.
+-->
+<link rel="stylesheet" href="assets/fonts.css?v=2dc5d3d5">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg1,#050705)}
+#stage{position:absolute;left:50%;top:50%;width:1920px;height:1080px;overflow:hidden;color:var(--ink);font-family:var(--f-label);
+  background:radial-gradient(110% 85% at 50% 105%,var(--bg2),var(--bg1) 70%)}
+#stage svg{position:absolute;inset:0;width:1920px;height:1080px;overflow:visible}
+/* цвета через классы: переменные темы работают и в SVG */
+.f-acc{fill:var(--acc)}.f-cx{fill:var(--cx)}.f-cy{fill:var(--cy)}.f-g{fill:var(--g)}.f-ink{fill:var(--ink)}.f-mute{fill:var(--mute)}.f-bg2{fill:var(--bg2)}
+.s-acc{stroke:var(--acc)}.s-cx{stroke:var(--cx)}.s-cy{stroke:var(--cy)}.s-g{stroke:var(--g)}.s-ink{stroke:var(--ink)}.s-mute{stroke:var(--mute)}
+.lab{font-family:var(--f-label);font-size:calc(40px * var(--lab-k));font-weight:600}
+.math{font-family:var(--f-math);font-style:italic;font-size:46px;font-weight:500}
+.math.big{font-size:60px}
+.floorband{fill:var(--bg1);opacity:.55}
+/* большая фраза: один уровень текста, плюс подписи внутри мира */
+.say{position:absolute;font-family:var(--f-disp);font-weight:var(--disp-w);font-size:104px;line-height:1.02;letter-spacing:var(--disp-ls);
+  color:var(--ink);text-shadow:var(--tshadow);white-space:nowrap;opacity:0}
+.say .m{font-family:var(--f-math);font-style:italic}
+.say .hl{color:var(--acc)}
+.tl{left:120px;top:96px}.tr{right:120px;top:96px;text-align:right}.tc{left:0;right:0;top:96px;text-align:center}
+.bc{left:0;right:0;bottom:84px;text-align:center}.bl{left:120px;bottom:84px}.br{right:120px;bottom:84px;text-align:right}
+#vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(95% 95% at 50% 50%,transparent 62%,var(--vig))}
+#dbg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);display:none;gap:12px;align-items:center;padding:10px 16px;border-radius:14px;
+  background:rgba(14,16,22,.9);color:#cfd5e3;font:13px system-ui;z-index:50}
+#dbg input{width:420px}#dbg span{font-variant-numeric:tabular-nums;min-width:6ch}
+</style>
+</head>
+<body>
+<div id="stage">
+  <svg width="0" height="0" style="position:absolute"><defs>
+    <radialGradient id="gGlow"><stop offset="0" style="stop-color:var(--glow)"/><stop offset="1" style="stop-color:var(--glow);stop-opacity:0"/></radialGradient>
+    <radialGradient id="gDisk" cx="40%" cy="35%" r="75%"><stop offset="0" style="stop-color:var(--bg2)"/><stop offset="1" style="stop-color:var(--bg1)"/></radialGradient>
+    <pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse"><path d="M60 0H0V60" fill="none" style="stroke:var(--grid)" stroke-width="2"/></pattern>
+    <pattern id="grid5" width="300" height="300" patternUnits="userSpaceOnUse"><path d="M300 0H0V300" fill="none" style="stroke:var(--grid)" stroke-width="3"/></pattern>
+  </defs></svg>
+
+  <!-- один мир: диск на оси, потом он же колесом на дороге -->
+  <svg viewBox="0 0 1920 1080"><g id="cam">
+    <g id="gridWrap"><rect x="-1600" y="-1400" width="7600" height="3800" fill="url(#grid)"/><rect x="-1600" y="-1400" width="7600" height="3800" fill="url(#grid5)" opacity=".8"/></g>
+    <circle id="glow" r="520" fill="url(#gGlow)"/>
+    <g id="road"></g>
+    <path id="trail" fill="none" class="s-acc" stroke-width="7" stroke-linecap="round"/>
+    <g id="wheel"><g id="disk"></g></g>
+    <g id="arcs"></g>
+    <g id="axisLines"></g>
+    <g id="vecs"></g>
+    <g id="dots"></g>
+    <g id="labels"></g>
+  </g></svg>
+
+  <div id="vig"></div>
+  <div id="ui">
+    <div class="say bl" id="s1">Угол — <span class="hl">один</span> на всё тело</div>
+    <div class="say tr" id="s2">А пути — разные</div>
+    <div class="say tr" id="s3"><span class="m">υ = ωR</span></div>
+    <div class="say tl" id="s4">Дальше от оси — быстрее</div>
+    <div class="say tl" id="s5">Ускорение — к оси</div>
+    <div class="say tc" id="s6">А если ось поедет?</div>
+    <div class="say tl" id="s7">Едет и крутится</div>
+    <div class="say tr" id="s8">Внизу <span class="m">0</span>, вверху <span class="m hl">2υ</span></div>
+    <div class="say tl" id="s9">След точки — циклоида</div>
+    <div class="say bc" id="s10">В касании точка стоит</div>
+    <div class="say tr" id="s11">Один <span class="m">ω</span> — разные <span class="m">υ</span></div>
+  </div>
+  <div id="dbg"><button id="dPlay">Pause</button><input id="dScrub" type="range" min="0" max="1000" value="0"><span id="dClock">0.00s</span></div>
+</div>
+
+<script src="assets/vendor/gsap.min.js?v=ff86cb55"></script>
+<script>
+/* ================= оформление: четыре палитры сайта (как в ролике первой темы) ================= */
+const TH = {
+  gold:     {bg1:'#0c0b09',bg2:'#1d1810',ink:'#ede5d3',mute:'#9d927c',acc:'#e3b866',acc2:'#fbe7b4','acc-deep':'#8a6224',cx:'#7fbfd2',cy:'#ee8f5c',g:'#e85b4c',
+             grid:'rgba(214,170,92,.07)',glow:'rgba(214,170,92,.22)',vig:'rgba(0,0,0,.5)',tshadow:'0 4px 24px rgba(0,0,0,.6)',
+             'f-disp':"'Forum', Georgia, serif",'f-label':"'Manrope Variable', system-ui, sans-serif",'f-math':"'Literata Variable', Georgia, serif",'disp-w':400,'disp-ls':'0','lab-k':1},
+  neon:     {bg1:'#050705',bg2:'#0c160b',ink:'#e8eee2',mute:'#7d8a74',acc:'#a3ec37',acc2:'#e2ffad','acc-deep':'#4f7d10',cx:'#45d7ff',cy:'#ff5cc8',g:'#ff5a4f',
+             grid:'rgba(163,236,55,.08)',glow:'rgba(163,236,55,.2)',vig:'rgba(0,0,0,.55)',tshadow:'0 0 26px rgba(163,236,55,.25)',
+             'f-disp':"'Oswald Variable', 'Arial Narrow', sans-serif",'f-label':"'Golos Text Variable', system-ui, sans-serif",'f-math':"'Literata Variable', Georgia, serif",'disp-w':500,'disp-ls':'.01em','lab-k':1},
+  copper:   {bg1:'#1a1816',bg2:'#2c231b',ink:'#efe6da',mute:'#a59b8f',acc:'#e0893b',acc2:'#ffd2a3','acc-deep':'#7a3f12',cx:'#8fc6b4',cy:'#eac35c',g:'#dd563c',
+             grid:'rgba(224,137,59,.07)',glow:'rgba(224,137,59,.2)',vig:'rgba(0,0,0,.5)',tshadow:'0 4px 24px rgba(0,0,0,.55)',
+             'f-disp':"'Playfair Display Variable', Georgia, serif",'f-label':"'PT Sans', system-ui, sans-serif",'f-math':"'Literata Variable', Georgia, serif",'disp-w':600,'disp-ls':'0','lab-k':1},
+  notebook: {bg1:'#f3f5f0',bg2:'#e6ebe3',ink:'#20242b',mute:'#59606b',acc:'#1f3a93',acc2:'#7f9cf0','acc-deep':'#12245e',cx:'#0b8466',cy:'#c46a08',g:'#d6362b',
+             grid:'rgba(63,143,184,.26)',glow:'rgba(31,58,147,.07)',vig:'rgba(80,90,100,.12)',tshadow:'none',
+             'f-disp':"'Tektur Variable', 'Arial Narrow', sans-serif",'f-label':"'Caveat Variable', cursive",'f-math':"'Literata Variable', Georgia, serif",'disp-w':500,'disp-ls':'0','lab-k':1.3}
+};
+const $ = s => document.querySelector(s), stage = $('#stage');
+let theme = '';
+function detectTheme() {
+  const p = new URLSearchParams(location.search).get('theme');
+  if (p && TH[p]) return p;
+  try { const d = parent !== window && parent.document.documentElement.dataset.theme; if (d && TH[d]) return d; } catch (e) { /* другой источник — без темы родителя */ }
+  try { const s = localStorage.getItem('fizika.theme'); if (s && TH[s]) return s; } catch (e) { /* хранилище недоступно */ }
+  return 'neon';
+}
+function applyTheme() {
+  const id = detectTheme(); if (id === theme) return; theme = id;
+  for (const [k, v] of Object.entries(TH[id])) stage.style.setProperty('--' + k, v);
+  document.documentElement.style.setProperty('--bg1', TH[id].bg1);
+}
+applyTheme(); setInterval(applyTheme, 500);   // тема сайта поменялась — ролик перекрашивается
+
+/* ================= основа ================= */
+const W = 1920, H = 1080, DUR = 51.5, NS = 'http://www.w3.org/2000/svg';
+function S(tag, attrs = {}, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), smooth = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+const ramp = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
+const win = (t, a, b, fi = .4, fo = .4) => Math.min(smooth(ramp(t, a, a + fi)), 1 - smooth(ramp(t, b - fo, b)));
+const lerp = (a, b, u) => a + (b - a) * u;
+function fit() { const s = Math.min(innerWidth / W, innerHeight / H); stage.style.transform = `translate(-50%,-50%) scale(${s})`; }
+addEventListener('resize', fit); fit();
+
+/* надпись с нижними индексами: parts = [[текст, 'sub'?], ...] */
+function label(parent, x, y, parts, cls, anchor = 'start') {
+  const e = S('text', { x, y, class: cls, 'text-anchor': anchor, opacity: 0 }, parent);
+  for (const [txt, mod] of parts) { const s = S('tspan', mod === 'sub' ? { 'baseline-shift': '-18%', 'font-size': '68%' } : {}, e); s.textContent = txt; }
+  return e;
+}
+function place(e, x, y, op) { e.setAttribute('x', x); e.setAttribute('y', y); e.setAttribute('opacity', op); }
+/* стрелка: древко (линия) + наконечник (треугольник) */
+function arrow(parent, cls, w = 6) {
+  const g = S('g', { opacity: 0 }, parent);
+  return { g, shaft: S('path', { class: 's-' + cls, 'stroke-width': w, 'stroke-linecap': 'round', fill: 'none' }, g), head: S('path', { class: 'f-' + cls }, g) };
+}
+function setArrow(a, x1, y1, x2, y2, op = 1, hs = 22) {
+  const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy);
+  if (L < 3 || op <= .002) { a.g.setAttribute('opacity', 0); return; }
+  const h = Math.min(hs, L * .6), ux = dx / L, uy = dy / L, bx = x2 - ux * h, by = y2 - uy * h, nx = -uy * h * .5, ny = ux * h * .5;
+  a.shaft.setAttribute('d', `M${x1} ${y1}L${bx} ${by}`);
+  a.head.setAttribute('d', `M${x2} ${y2}L${bx + nx} ${by + ny}L${bx - nx} ${by - ny}Z`);
+  a.g.setAttribute('opacity', op);
+}
+
+/* ================= движение: всё — функции времени =================
+   Диск радиусом R = 220 px вращается по часовой стрелке (на экране угол растёт по часовой, ось y вниз).
+   Сначала поворот на 1,25 рад (пути трёх точек), с 7,2 с — ровное вращение ω = 0,6 рад/с, к 22,5 с — остановка.
+   Начальный угол подобран так, чтобы к остановке крайняя точка оказалась внизу, у дороги.
+   Потом колесо катится без проскальзывания: путь центра s(t), угол s/R, ровно полторы арки до остановки. */
+const CX0 = 960, CY0 = 560, R = 220, GY = CY0 + R;
+const RADII = [R / 3, 2 * R / 3, R], COLORS = ['cy', 'cx', 'acc'];
+const SWEEP = 1.25, W_SPIN = .6, SPIN_T0 = 7.2, SPIN_UP = 1, SPIN_T1 = 20, SPIN_DOWN = 2.5;
+const SPIN_TOTAL = W_SPIN * (SPIN_T1 - SPIN_T0 - SPIN_UP / 2) + W_SPIN * SPIN_DOWN / 2;
+const TH0 = Math.PI / 2 - SWEEP - SPIN_TOTAL + 4 * Math.PI;
+function diskSpin(t) {
+  const tau = Math.min(t, SPIN_T1) - SPIN_T0;
+  let a = tau <= 0 ? 0 : tau < SPIN_UP ? W_SPIN * tau * tau / (2 * SPIN_UP) : W_SPIN * (tau - SPIN_UP / 2);
+  if (t > SPIN_T1) { const u = Math.min(t, SPIN_T1 + SPIN_DOWN) - SPIN_T1; a += W_SPIN * u - W_SPIN * u * u / (2 * SPIN_DOWN); }
+  return a;
+}
+const ROLL_T0 = 32.4, ROLL_UP = 1.2, VC = 230, ROLL_DOWN = 1.4, S_END = 3 * Math.PI * R;
+const ROLL_T2 = ROLL_T0 + (S_END - VC * ROLL_DOWN / 2) / VC + ROLL_UP / 2;     // когда начинаем тормозить
+const T_CUSP = ROLL_T0 + 2 * Math.PI * R / VC + ROLL_UP / 2;                   // точка обода снова у дороги
+function travel(t) {
+  const tau = t - ROLL_T0;
+  if (tau <= 0) return 0;
+  if (tau < ROLL_UP) return VC * tau * tau / (2 * ROLL_UP);
+  if (t < ROLL_T2) return VC * (tau - ROLL_UP / 2);
+  const s2 = VC * (ROLL_T2 - ROLL_T0 - ROLL_UP / 2), u = Math.min(t - ROLL_T2, ROLL_DOWN);
+  return s2 + VC * u - VC * u * u / (2 * ROLL_DOWN);
+}
+function speed(t) {
+  const tau = t - ROLL_T0;
+  if (tau <= 0) return 0;
+  if (tau < ROLL_UP) return VC * tau / ROLL_UP;
+  if (t < ROLL_T2) return VC;
+  return Math.max(0, VC * (1 - (t - ROLL_T2) / ROLL_DOWN));
+}
+const angleAt = t => TH0 + SWEEP * smooth(ramp(t, 1, 3.5)) + diskSpin(t) + travel(t) / R;
+const wheelX = t => CX0 + travel(t);
+const CUSP_X = CX0 + 2 * Math.PI * R, WEND = CX0 + S_END;
+
+/* ================= построение мира ================= */
+// дорога появляется, когда диск «опускают» на неё
+const road = $('#road');
+S('rect', { x: -1600, y: GY, width: 7600, height: 1400, class: 'floorband' }, road);
+S('line', { x1: -1600, y1: GY, x2: 6000, y2: GY, class: 's-mute', 'stroke-width': 4 }, road);
+for (let x = -1600; x < 6000; x += 60) S('line', { x1: x, y1: GY + 6, x2: x - 24, y2: GY + 30, class: 's-mute', 'stroke-width': 2, opacity: .35 }, road);
+
+// диск: всё внутри #disk поворачивается вместе с телом
+const disk = $('#disk');
+S('circle', { r: R, fill: 'url(#gDisk)', class: 's-ink', 'stroke-width': 5 }, disk);
+S('circle', { r: R - 26, fill: 'none', class: 's-mute', 'stroke-width': 2, opacity: .45 }, disk);
+for (let i = 0; i < 8; i++) {
+  const a = i * Math.PI / 4;
+  S('line', { x1: 30 * Math.cos(a), y1: 30 * Math.sin(a), x2: (R - 26) * Math.cos(a), y2: (R - 26) * Math.sin(a), class: 's-mute', 'stroke-width': 3, 'stroke-dasharray': '2 12', 'stroke-linecap': 'round', opacity: .6 }, disk);
+}
+S('circle', { r: 16, class: 'f-ink' }, disk);
+const hubRing = S('circle', { r: 26, fill: 'none', class: 's-ink', 'stroke-width': 3, opacity: .6 }, disk);
+
+// дуги путей трёх точек и сектор угла φ
+const arcs = $('#arcs');
+const wedge = S('path', { class: 'f-ink', opacity: 0 }, arcs);
+const arcEls = RADII.map((r, i) => S('path', { fill: 'none', class: 's-' + COLORS[i], 'stroke-width': 9, 'stroke-linecap': 'round', opacity: 0 }, arcs));
+const arcStart = RADII.map(() => S('circle', { r: 9, fill: 'none', 'stroke-width': 3, opacity: 0 }, arcs));
+arcStart.forEach((c, i) => c.setAttribute('class', 's-' + COLORS[i]));
+
+// направление вращения у оси
+const spinArrow = S('g', { opacity: 0 }, $('#labels'));
+const spinPath = S('path', { fill: 'none', class: 's-cy', 'stroke-width': 5, 'stroke-linecap': 'round' }, spinArrow);
+const spinHead = S('path', { class: 'f-cy' }, spinArrow);
+
+// стрелки
+const vecs = $('#vecs');
+const tipLine = S('line', { class: 's-ink', 'stroke-width': 3, 'stroke-dasharray': '6 12', opacity: 0 }, vecs);
+const vA = RADII.map((r, i) => arrow(vecs, COLORS[i], 8));
+const anA = RADII.map(() => arrow(vecs, 'g', 7));
+// разложение скорости колеса: перенос (cx) + вращение (cy) = сумма (acc)
+const RIM = [{ n: 'top', dx: 0, dy: -R }, { n: 'front', dx: R, dy: 0 }, { n: 'bottom', dx: 0, dy: R }, { n: 'back', dx: -R, dy: 0 }];
+const trA = [...RIM, { n: 'center', dx: 0, dy: 0 }].map(() => arrow(vecs, 'cx', 7));
+const rotA = RIM.map(() => arrow(vecs, 'cy', 7));
+const sumA = RIM.map(() => arrow(vecs, 'acc', 9));
+const axisLines = $('#axisLines');
+const axL = RIM.filter(p => p.n !== 'bottom').map(() => S('line', { class: 's-ink', 'stroke-width': 3, 'stroke-dasharray': '6 12', opacity: 0 }, axisLines));
+
+// точки
+const dotsG = $('#dots');
+const lineDots = RADII.map((r, i) => S('circle', { r: i === 2 ? 15 : 12, class: 'f-' + COLORS[i], opacity: 0 }, dotsG));
+const triDots = RADII.map((r, i) => S('circle', { r: 12, class: 'f-' + COLORS[i], opacity: 0 }, dotsG));
+const contactRing = S('circle', { r: 22, fill: 'none', class: 's-ink', 'stroke-width': 4, opacity: 0 }, dotsG);
+
+// след точки обода: циклоида от первого касания до остановки
+const trail = $('#trail');
+const TH_ROLL = S_END / R;
+{ let d = ''; for (let i = 0; i <= 600; i++) { const th = TH_ROLL * i / 600; d += (i ? 'L' : 'M') + (CX0 + R * (th - Math.sin(th))).toFixed(1) + ' ' + (GY - R * (1 - Math.cos(th))).toFixed(1); } trail.setAttribute('d', d); }
+const TRAIL_LEN = trail.getTotalLength();
+const cycLen = th => 8 * R * Math.floor(th / (2 * Math.PI)) + 8 * R * Math.sin((th % (2 * Math.PI)) / 4) ** 2;   // длина дуги циклоиды
+
+// подписи в мире
+const lb = $('#labels');
+const L_phi = label(lb, 0, 0, [['φ']], 'math f-ink', 'middle');
+const L_l = label(lb, 0, 0, [['l = φR']], 'math f-acc');
+const L_w = label(lb, 0, 0, [['ω']], 'math f-cy', 'middle');
+const L_an = label(lb, CX0, GY + 76, [['a'], ['n', 'sub'], [' = ω²R']], 'math f-g', 'middle');
+const L_vc = label(lb, 0, 0, [['υ'], ['c', 'sub']], 'math f-cx');
+const L_wr = label(lb, 0, 0, [['ωR']], 'math f-cy');
+const L_2v = label(lb, 0, 0, [['2υ'], ['c', 'sub']], 'math f-acc');
+const L_0 = label(lb, 0, 0, [['υ = 0']], 'math f-ink', 'middle');
+const L_cusp = label(lb, CUSP_X, GY + 84, [['υ = 0']], 'math f-ink', 'middle');
+const L_f1 = label(lb, WEND + 290, 330, [['υ'], ['c', 'sub'], [' = ωR']], 'math big f-cx');
+const L_f2 = label(lb, WEND + 290, 430, [['υ'], ['верх', 'sub'], [' = 2υ'], ['c', 'sub']], 'math big f-acc');
+const L_f3 = label(lb, WEND + 290, 530, [['υ'], ['низ', 'sub'], [' = 0']], 'math big f-ink');
+
+/* ================= камера ================= */
+const CAM = [ // [время, зум, центр x, центр y]; центр может быть функцией времени (камера ведёт колесо)
+  [0, 1.6, 960, 560], [1.2, 1.35, 960, 560], [6.8, 1.35, 960, 560], [7.8, 1, 960, 500], [13.8, 1, 960, 500],
+  [14.6, 1.25, 960, 560], [19.6, 1.25, 960, 560], [22.2, 1, 960, 560], [24.0, 1, 960, 560], [24.8, 1.12, 1010, 540], [31.8, 1.12, 1010, 540],
+  [33.4, .86, t => wheelX(t) + 120, 470], [38.0, .86, t => wheelX(t) + 120, 470], [38.7, 1.5, CUSP_X, 700], [40.4, 1.5, CUSP_X, 700],
+  [41.6, .95, t => wheelX(t) + 100, 500], [43.6, 1.05, WEND + 200, 500], [99, 1.05, WEND + 200, 500]];
+const val = (v, t) => typeof v === 'function' ? v(t) : v;
+function camAt(t) {
+  for (let i = 1; i < CAM.length; i++) if (t <= CAM[i][0]) {
+    const A = CAM[i - 1], B = CAM[i], u = smooth((t - A[0]) / (B[0] - A[0]));
+    return [lerp(A[1], B[1], u), lerp(val(A[2], t), val(B[2], t), u), lerp(val(A[3], t), val(B[3], t), u)];
+  }
+  const L = CAM[CAM.length - 1]; return [L[1], val(L[2], t), val(L[3], t)];
+}
+const camStr = ([z, cx, cy], t) => `translate(960 540) scale(${z * (1 + Math.sin(t * .8) * .006)}) translate(${-cx} ${-cy})`;
+
+/* ================= отрисовка: чистая функция времени ================= */
+function renderDiskScene(t, th, cx, cy) {
+  const c = Math.cos(th), s = Math.sin(th);
+  // три точки на одном радиусе: появляются в начале и до 14 с; крайняя возвращается как «отмеченная»
+  const lineOp = win(t, .5, 14.1, .4, .5);
+  lineDots.forEach((d, i) => {
+    const op = i === 2 ? Math.max(lineOp, smooth(ramp(t, 19.6, 20.2))) : lineOp;
+    d.setAttribute('cx', cx + RADII[i] * c); d.setAttribute('cy', cy + RADII[i] * s); d.setAttribute('opacity', op);
+  });
+  // пути за поворот на SWEEP: одинаковый угол, дуги разной длины
+  const sw = SWEEP * smooth(ramp(t, 1, 3.5)), a0 = TH0, arcOp = win(t, 1, 7.4, .2, .6);
+  RADII.forEach((r, i) => {
+    const x0 = cx + r * Math.cos(a0), y0 = cy + r * Math.sin(a0), x1 = cx + r * Math.cos(a0 + sw), y1 = cy + r * Math.sin(a0 + sw);
+    arcEls[i].setAttribute('d', sw > .002 ? `M${x0} ${y0}A${r} ${r} 0 0 1 ${x1} ${y1}` : '');
+    arcEls[i].setAttribute('opacity', arcOp * .9);
+    arcStart[i].setAttribute('cx', x0); arcStart[i].setAttribute('cy', y0); arcStart[i].setAttribute('opacity', arcOp * .8);
+  });
+  const wr = R - 6;
+  wedge.setAttribute('d', sw > .002 ? `M${cx} ${cy}L${cx + wr * Math.cos(a0)} ${cy + wr * Math.sin(a0)}A${wr} ${wr} 0 0 1 ${cx + wr * Math.cos(a0 + sw)} ${cy + wr * Math.sin(a0 + sw)}Z` : '');
+  wedge.setAttribute('opacity', arcOp * .1);
+  const am = a0 + sw / 2;
+  place(L_phi, cx + 118 * Math.cos(am), cy + 118 * Math.sin(am) + 16, win(t, 2.2, 7.3, .4, .5));
+  place(L_l, cx + (R + 34) * Math.cos(a0 + sw) + 6, cy + (R + 34) * Math.sin(a0 + sw) + 14, win(t, 3.6, 7.3, .4, .5));
+
+  // направление вращения у оси
+  const spOp = win(t, 7.4, 20.4, .5, .6);
+  spinArrow.setAttribute('opacity', spOp);
+  const ra = R + 46, b0 = -2.55, b1 = -1.7;   // дуга со стрелкой снаружи диска, сверху слева
+  spinPath.setAttribute('d', `M${cx + ra * Math.cos(b0)} ${cy + ra * Math.sin(b0)}A${ra} ${ra} 0 0 1 ${cx + ra * Math.cos(b1)} ${cy + ra * Math.sin(b1)}`);
+  { const hx = cx + ra * Math.cos(b1), hy = cy + ra * Math.sin(b1), tx = -Math.sin(b1), ty = Math.cos(b1);
+    spinHead.setAttribute('d', `M${hx + tx * 20} ${hy + ty * 20}L${hx - ty * 10} ${hy + tx * 10}L${hx + ty * 10} ${hy - tx * 10}Z`); }
+  place(L_w, cx + (ra + 44) * Math.cos(-2.15), cy + (ra + 44) * Math.sin(-2.15) + 14, spOp);
+
+  // скорости точек одного радиуса: перпендикулярны радиусу, длины 1 : 2 : 3, концы на одной прямой через ось
+  const w = W_SPIN * smooth(ramp(t, SPIN_T0, SPIN_T0 + SPIN_UP)), KV = 2;
+  const vOp = win(t, 7.6, 14.1, .5, .5);
+  let tipX = cx, tipY = cy;
+  RADII.forEach((r, i) => {
+    const grow = smooth(ramp(t, 7.7 + i * .25, 8.4 + i * .25)), px = cx + r * c, py = cy + r * s, L = w * r * KV * grow;
+    setArrow(vA[i], px, py, px - s * L, py + c * L, vOp, 26);
+    if (i === 2) { tipX = px - s * L; tipY = py + c * L; }
+  });
+  const tlOp = win(t, 9.2, 14.1, .5, .5);
+  tipLine.setAttribute('x1', cx); tipLine.setAttribute('y1', cy);
+  tipLine.setAttribute('x2', cx + (tipX - cx) * 1.12); tipLine.setAttribute('y2', cy + (tipY - cy) * 1.12);
+  tipLine.setAttribute('opacity', tlOp * .8);
+
+  // нормальные ускорения: три точки на разных радиусах, стрелки к оси, длины 1 : 2 : 3
+  const triOp = win(t, 14.0, 19.9, .5, .5), KA = 1.9;
+  RADII.forEach((r, i) => {
+    const a = th + i * 2 * Math.PI / 3, ca = Math.cos(a), sa = Math.sin(a), px = cx + r * ca, py = cy + r * sa;
+    triDots[i].setAttribute('cx', px); triDots[i].setAttribute('cy', py); triDots[i].setAttribute('opacity', triOp);
+    const grow = smooth(ramp(t, 14.9 + i * .25, 15.6 + i * .25)), L = W_SPIN * W_SPIN * r * KA * grow;
+    setArrow(anA[i], px, py, px - ca * L, py - sa * L, triOp, 22);
+  });
+  L_an.setAttribute('opacity', win(t, 15.8, 19.9, .5, .5));
+}
+
+function renderWheel(t, th, cx, cy) {
+  // разложение (колесо стоит): перенос + вращение = сумма; потом мгновенная ось
+  const dec = win(t, 24.0, 32.6, .3, .6);
+  const LV = 150;
+  const g1 = smooth(ramp(t, 24.3, 25.0)), g2 = smooth(ramp(t, 26.1, 26.8)), g3 = smooth(ramp(t, 28.1, 28.8));
+  const dimParts = 1 - .7 * smooth(ramp(t, 28.1, 28.8));
+  const rollV = speed(t) / VC;                                // во время качения стрелки суммы следят за скоростью
+  const live = win(t, 33.0, 38.4, .6, .6);
+  const PTS = [...RIM, { n: 'center', dx: 0, dy: 0 }];
+  PTS.forEach((p, i) => {
+    const x = cx + p.dx, y = cy + p.dy;
+    setArrow(trA[i], x, y, x + LV * g1, y, dec * (p.n === 'center' ? 1 : dimParts), 22);
+    if (p.n === 'center') return;
+    // вращение по часовой: касательная (−dy, dx)/R; рисуем от конца стрелки переноса (сложение «хвост к носу»)
+    const rx = -p.dy / R * LV * g2, ry = p.dx / R * LV * g2;
+    const off = p.n === 'bottom' ? -18 : 0;                  // внизу стрелка возвращается назад — чуть приподнимаем
+    setArrow(rotA[i], x + LV, y + off, x + LV + rx, y + off + ry, dec * dimParts * (g2 > .01 ? 1 : 0), 22);
+    // сумма: в разложении растёт после вращения (наверху чуть выше, чтобы не закрыть части),
+    // во время качения длина следует за текущей скоростью центра. Эти два отрезка времени не пересекаются.
+    const sx = LV + (-p.dy / R) * LV, sy = (p.dx / R) * LV;
+    if (dec > .001) {
+      const lift = p.n === 'top' ? -26 : 0;
+      setArrow(sumA[i], x, y + lift, x + sx * g3, y + lift + sy * g3, dec * (g3 > .01 ? 1 : 0), 26);
+    } else setArrow(sumA[i], x, y, x + sx * rollV, y + sy * rollV, live, 26);
+  });
+  // подписи разложения
+  place(L_vc, cx + LV + 14, cy - 18, win(t, 24.8, 32.4, .4, .5));
+  place(L_wr, cx + R + LV + 18, cy + LV * .6, win(t, 26.6, 28.4, .4, .4) * dec);
+  place(L_2v, cx + 2 * LV + 22, cy - R - 16, Math.max(win(t, 28.6, 32.4, .4, .5), live * rollV));
+  place(L_0, cx, GY + 80, win(t, 28.8, 32.4, .4, .5));
+  contactRing.setAttribute('cx', cx); contactRing.setAttribute('cy', GY);
+  contactRing.setAttribute('opacity', Math.max(win(t, 28.6, 32.4, .4, .5), live));
+  // мгновенная ось: отрезки от точки касания к верху и бокам
+  const ax = Math.max(win(t, 30.0, 32.4, .5, .5), live * .8);
+  RIM.filter(p => p.n !== 'bottom').forEach((p, i) => {
+    axL[i].setAttribute('x1', cx); axL[i].setAttribute('y1', GY); axL[i].setAttribute('x2', cx + p.dx); axL[i].setAttribute('y2', cy + p.dy);
+    axL[i].setAttribute('opacity', ax * .7);
+  });
+
+  // след отмеченной точки
+  const thRoll = travel(t) / R, prog = cycLen(thRoll) / cycLen(TH_ROLL);
+  trail.setAttribute('stroke-dasharray', `${TRAIL_LEN * prog} ${TRAIL_LEN}`);
+  trail.setAttribute('opacity', t > ROLL_T0 ? .85 : 0);
+  L_cusp.setAttribute('opacity', win(t, T_CUSP - .2, 41.4, .3, .5));
+
+  // итог: формулы как предметы мира рядом с остановившимся колесом
+  L_f1.setAttribute('opacity', win(t, 44.2, 52, .5, .1));
+  L_f2.setAttribute('opacity', win(t, 45.0, 52, .5, .1));
+  L_f3.setAttribute('opacity', win(t, 45.8, 52, .5, .1));
+}
+
+function render() {
+  const t = tl.time();
+  $('#cam').setAttribute('transform', camStr(camAt(t), t));
+  $('#gridWrap').setAttribute('transform', `translate(${(t * 7) % 300} ${(t * 3) % 300})`);   // фон медленно плывёт
+  const th = angleAt(t), cx = wheelX(t), cy = CY0;
+  $('#wheel').setAttribute('transform', `translate(${cx} ${cy})`);
+  disk.setAttribute('transform', `rotate(${th * 180 / Math.PI})`);
+  $('#wheel').setAttribute('opacity', smooth(ramp(t, 0, .6)));
+  hubRing.setAttribute('opacity', .6);
+  const gl = $('#glow'); gl.setAttribute('cx', cx); gl.setAttribute('cy', cy);
+  road.setAttribute('opacity', smooth(ramp(t, 20.6, 22.0)));
+  road.setAttribute('transform', `translate(0 ${(1 - smooth(ramp(t, 20.6, 22.0))) * 60})`);
+  renderDiskScene(t, th, cx, cy);
+  renderWheel(t, th, cx, cy);
+}
+
+/* ================= шкала: большие фразы ================= */
+const tl = gsap.timeline({ paused: true });
+/* вход с размытием по направлению движения; выход быстрее входа */
+function say(sel, tIn, tOut, from = 'left') {
+  const dx = from === 'left' ? -90 : from === 'right' ? 90 : 0, dy = from === 'up' ? -60 : from === 'down' ? 60 : 0;
+  tl.fromTo(sel, { opacity: 0, x: dx, y: dy, filter: 'blur(16px)' }, { opacity: 1, x: 0, y: 0, filter: 'blur(0px)', duration: .8, ease: 'power4.out', immediateRender: false }, tIn);
+  tl.to(sel, { opacity: 0, y: -40, filter: 'blur(12px)', duration: .4, ease: 'power2.in' }, tOut);
+}
+say('#s1', .4, 6.6, 'left');
+say('#s2', 3.8, 6.6, 'right');
+say('#s3', 8.3, 13.4, 'right');
+say('#s4', 10.4, 13.6, 'left');
+say('#s5', 14.8, 19.6, 'left');
+say('#s6', 20.4, 23.6, 'down');
+say('#s7', 24.4, 27.7, 'left');
+say('#s8', 28.3, 31.9, 'right');
+say('#s9', 33.6, 37.7, 'left');
+say('#s10', 38.6, 41.8, 'down');
+say('#s11', 44.0, 51.1, 'right');
+tl.to({}, { duration: .01 }, DUR);
+gsap.ticker.add(render);
+
+/* ================= управление: автозапуск и повтор, без плеера =================
+   Пауза бывает по трём причинам: зритель нажал «Пауза» (кнопка под роликом на сайте или пробел),
+   ролик ушёл с экрана (зачем крутить невидимое) или в системе включено «уменьшить движение» —
+   тогда ролик сам не запускается и показывает итоговый кадр с формулами. */
+const q = new URLSearchParams(location.search);
+const REDUCE = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+const REST_FRAME = 48.6;                     // кадр-итог: колесо, циклоида и три формулы
+let userPaused = REDUCE || q.has('clean'), onScreen = true, started = false;
+function postState() { if (parent !== window) parent.postMessage({ fizika: 'video-state', paused: userPaused }, '*'); }
+function sync() {
+  if (!started) return;
+  const run = !userPaused && onScreen;
+  if (run && tl.paused()) tl.play(); else if (!run && !tl.paused()) tl.pause();
+}
+let resting = REDUCE;                        // стоим на кадре-итоге: первый показ начинаем с начала
+function toggle() {
+  userPaused = !userPaused;
+  if (!userPaused && resting) { resting = false; tl.time(0); }
+  sync(); postState();
+}
+function start() { tl.play(0); }
+tl.eventCallback('onComplete', () => { if (!userPaused && onScreen) start(); });
+window.OPENER = { W, H, DURATION: DUR, tl, ready: false, seek(t) { tl.pause(t, false); render(); }, play: start, seekFrame(t) { this.seek(t); return Promise.resolve(); } };
+addEventListener('keydown', e => {
+  if (/^[rR]$/.test(e.key)) { userPaused = false; start(); postState(); }
+  if (e.code === 'Space') { e.preventDefault(); toggle(); }
+});
+addEventListener('message', e => { const d = e.data; if (e.source === parent && d && d.fizika === 'video' && d.cmd === 'toggle') toggle(); });
+if ('IntersectionObserver' in window) new IntersectionObserver(es => { onScreen = es[es.length - 1].isIntersecting; sync(); }).observe(stage);
+if (q.has('debug')) {
+  const dbg = $('#dbg'); dbg.style.display = 'flex'; const sc = $('#dScrub'), ck = $('#dClock'); let drag = false;
+  gsap.ticker.add(() => { if (!drag) sc.value = String(tl.time() / DUR * 1000); ck.textContent = tl.time().toFixed(2) + 's'; $('#dPlay').textContent = tl.paused() ? 'Play' : 'Pause'; });
+  sc.addEventListener('pointerdown', () => { drag = true; tl.pause(); }); addEventListener('pointerup', () => drag = false);
+  sc.addEventListener('input', () => { tl.pause(); tl.time(sc.value / 1000 * DUR); }); $('#dPlay').onclick = () => tl.paused() ? tl.play() : tl.pause();
+}
+document.fonts.ready.then(() => {
+  started = true;
+  if (REDUCE && !q.has('clean')) window.OPENER.seek(REST_FRAME); else render();
+  window.OPENER.ready = true;
+  if (!userPaused) start();
+  postState();
+});
+</script>
+</body>
+</html>

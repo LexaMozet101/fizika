@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="ru">
+<!-- Made with the Bang Motion skill by Bang Tutorial (https://youtube.com/bangtutorial) - MIT -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ролик: бросок под углом — два движения сразу</title>
+<!--
+  Ролик к теме «Кинематика материальной точки». 51 с, 16:9, без звука.
+  Главная мысль: бросок под углом = равномерное движение по x + подброс вверх по y, и они не мешают друг другу.
+  Всё, что видно в кадре, считается из времени шкалы tl.time() (никаких Date.now / Math.random),
+  поэтому кадр всегда один и тот же: можно листать (?debug=1) и снимать покадрово (?clean=1).
+  Цвета и шрифты берутся из оформления сайта: ?theme=..., тема страницы-родителя (iframe) или сохранённая тема.
+-->
+<link rel="stylesheet" href="assets/fonts.css?v=2dc5d3d5">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg1,#0c0b09)}
+#stage{position:absolute;left:50%;top:50%;width:1920px;height:1080px;overflow:hidden;color:var(--ink);font-family:var(--f-label);
+  background:radial-gradient(110% 85% at 50% 105%,var(--bg2),var(--bg1) 70%)}
+#stage svg{position:absolute;inset:0;width:1920px;height:1080px;overflow:visible}
+.view{position:absolute;inset:0}
+.view.off{visibility:hidden}
+/* цвета через классы: переменные темы работают и в SVG */
+.f-acc{fill:var(--acc)}.f-cx{fill:var(--cx)}.f-cy{fill:var(--cy)}.f-g{fill:var(--g)}.f-ink{fill:var(--ink)}.f-mute{fill:var(--mute)}
+.s-acc{stroke:var(--acc)}.s-cx{stroke:var(--cx)}.s-cy{stroke:var(--cy)}.s-g{stroke:var(--g)}.s-ink{stroke:var(--ink)}.s-mute{stroke:var(--mute)}
+.ghost{fill:var(--acc);fill-opacity:.2;stroke:var(--acc);stroke-opacity:.6;stroke-width:3}
+.ghost2{fill:var(--cx);fill-opacity:.2;stroke:var(--cx);stroke-opacity:.6;stroke-width:3}
+.lab{font-family:var(--f-label);font-size:calc(40px * var(--lab-k));font-weight:600}
+.math{font-family:var(--f-math);font-style:italic;font-size:44px;font-weight:500}
+.floorband{fill:var(--bg1);opacity:.55}
+/* большая фраза: один уровень текста, плюс подписи внутри мира */
+.say{position:absolute;font-family:var(--f-disp);font-weight:var(--disp-w);font-size:104px;line-height:1.02;letter-spacing:var(--disp-ls);
+  color:var(--ink);text-shadow:var(--tshadow);white-space:nowrap;opacity:0}
+.say .m{font-family:var(--f-math);font-style:italic}
+.say .hl{color:var(--acc)}
+.tl{left:120px;top:96px}.tr{right:120px;top:96px;text-align:right}.tc{left:0;right:0;top:96px;text-align:center}
+.bc{left:0;right:0;bottom:84px;text-align:center}.bl{left:120px;bottom:84px}
+#vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(95% 95% at 50% 50%,transparent 62%,var(--vig))}
+#dbg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);display:none;gap:12px;align-items:center;padding:10px 16px;border-radius:14px;
+  background:rgba(14,16,22,.9);color:#cfd5e3;font:13px system-ui;z-index:50}
+#dbg input{width:420px}#dbg span{font-variant-numeric:tabular-nums;min-width:6ch}
+</style>
+</head>
+<body>
+<div id="stage">
+  <svg width="0" height="0" style="position:absolute"><defs>
+    <radialGradient id="gBall" cx="35%" cy="32%" r="70%"><stop offset="0" style="stop-color:var(--acc2)"/><stop offset=".55" style="stop-color:var(--acc)"/><stop offset="1" style="stop-color:var(--acc-deep)"/></radialGradient>
+    <radialGradient id="gBall2" cx="35%" cy="32%" r="70%"><stop offset="0" style="stop-color:#ffffff;stop-opacity:.85"/><stop offset=".5" style="stop-color:var(--cx)"/><stop offset="1" style="stop-color:var(--cx)"/></radialGradient>
+    <radialGradient id="gGlow"><stop offset="0" style="stop-color:var(--glow)"/><stop offset="1" style="stop-color:var(--glow);stop-opacity:0"/></radialGradient>
+    <pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse"><path d="M60 0H0V60" fill="none" style="stroke:var(--grid)" stroke-width="2"/></pattern>
+    <pattern id="grid5" width="300" height="300" patternUnits="userSpaceOnUse"><path d="M300 0H0V300" fill="none" style="stroke:var(--grid)" stroke-width="3"/></pattern>
+  </defs></svg>
+
+  <!-- ВИД 1: основной мир — бросок, тени на осях, скорости, годограф -->
+  <div id="vMain" class="view"><svg viewBox="0 0 1920 1080"><g id="mCam">
+    <g id="mGridWrap"><rect x="-1200" y="-1200" width="4320" height="3480" fill="url(#grid)"/><rect x="-1200" y="-1200" width="4320" height="3480" fill="url(#grid5)" opacity=".8"/></g>
+    <circle id="mGlow" r="420" fill="url(#gGlow)"/>
+    <g id="mFloor"></g>
+    <g id="mAxes"></g>
+    <path id="mTrail" fill="none" class="s-acc" stroke-width="3" stroke-linecap="round"/>
+    <g id="mTicks"></g>
+    <g id="mProj"></g>
+    <g id="mGhosts"></g>
+    <g id="mLaunch"></g>
+    <g id="mVecs"></g>
+    <g id="mHodo"></g>
+    <g id="mBallG"></g>
+    <g id="mDust"></g>
+    <g id="mLabels"></g>
+  </g></svg></div>
+
+  <!-- ВИД 2: уронить или бросить — два шара с одной высоты -->
+  <div id="vDrop" class="view off"><svg viewBox="0 0 1920 1080"><g id="dCam">
+    <g id="dGridWrap"><rect x="-1200" y="-1200" width="4320" height="3480" fill="url(#grid)"/><rect x="-1200" y="-1200" width="4320" height="3480" fill="url(#grid5)" opacity=".8"/></g>
+    <circle id="dGlow" r="420" fill="url(#gGlow)"/>
+    <g id="dFloor"></g><g id="dTower"></g><g id="dLines"></g><g id="dGhosts"></g><g id="dBalls"></g><g id="dDust"></g><g id="dLabels"></g>
+  </g></svg></div>
+
+  <div id="vig"></div>
+  <div id="ui">
+    <div class="say tl" id="s1a">Один бросок —</div>
+    <div class="say tl" id="s1b" style="top:206px"><span class="hl">два</span> движения</div>
+    <div class="say tc" id="s2">По <span class="m">x</span>: шаги равные</div>
+    <div class="say tr" id="s3">По <span class="m">y</span>: вверх и вниз</div>
+    <div class="say tl" id="s4">Вместе — та же парабола</div>
+    <div class="say tl" id="s5">Скорость — по касательной</div>
+    <div class="say tr" id="s6"><span class="m">υ<sub>x</sub></span> не меняется</div>
+    <div class="say bc" id="s7">Наверху <span class="m">υ<sub>y</sub></span> = 0</div>
+    <div class="say tl" id="s8"><span class="m">g</span> везде одинаково</div>
+    <div class="say bl" id="s9">Каждый шаг — та же <span class="m">Δυ</span></div>
+    <div class="say tr" id="s10">Уронить или бросить?</div>
+    <div class="say tr" id="s11">Падают <span class="hl">одновременно</span></div>
+    <div class="say tr" id="s12">Два движения сразу</div>
+  </div>
+  <div id="dbg"><button id="dPlay">Pause</button><input id="dScrub" type="range" min="0" max="1000" value="0"><span id="dClock">0.00s</span></div>
+</div>
+
+<script src="assets/vendor/gsap.min.js?v=ff86cb55"></script>
+<script>
+/* ================= оформление: четыре палитры сайта ================= */
+const TH = {
+  gold:     {bg1:'#0c0b09',bg2:'#1d1810',ink:'#ede5d3',mute:'#9d927c',acc:'#e3b866',acc2:'#fbe7b4','acc-deep':'#8a6224',cx:'#7fbfd2',cy:'#ee8f5c',g:'#e85b4c',
+             grid:'rgba(214,170,92,.07)',glow:'rgba(214,170,92,.22)',vig:'rgba(0,0,0,.5)',tshadow:'0 4px 24px rgba(0,0,0,.6)',
+             'f-disp':"'Forum', Georgia, serif",'f-label':"'Manrope Variable', system-ui, sans-serif",'f-math':"'Literata Variable', Georgia, serif",'disp-w':400,'disp-ls':'0','lab-k':1},
+  neon:     {bg1:'#050705',bg2:'#0c160b',ink:'#e8eee2',mute:'#7d8a74',acc:'#a3ec37',acc2:'#e2ffad','acc-deep':'#4f7d10',cx:'#45d7ff',cy:'#ff5cc8',g:'#ff5a4f',
+             grid:'rgba(163,236,55,.08)',glow:'rgba(163,236,55,.2)',vig:'rgba(0,0,0,.55)',tshadow:'0 0 26px rgba(163,236,55,.25)',
+             'f-disp':"'Oswald Variable', 'Arial Narrow', sans-serif",'f-label':"'Golos Text Variable', system-ui, sans-serif",'f-math':"'Literata Variable', Georgia, serif",'disp-w':500,'disp-ls':'.01em','lab-k':1},
+  copper:   {bg1:'#1a1816',bg2:'#2c231b',ink:'#efe6da',mute:'#a59b8f',acc:'#e0893b',acc2:'#ffd2a3','acc-deep':'#7a3f12',cx:'#8fc6b4',cy:'#eac35c',g:'#dd563c',
+             grid:'rgba(224,137,59,.07)',glow:'rgba(224,137,59,.2)',vig:'rgba(0,0,0,.5)',tshadow:'0 4px 24px rgba(0,0,0,.55)',
+             'f-disp':"'Playfair Display Variable', Georgia, serif",'f-label':"'PT Sans', system-ui, sans-serif",'f-math':"'Literata Variable', Georgia, serif",'disp-w':600,'disp-ls':'0','lab-k':1},
+  notebook: {bg1:'#f3f5f0',bg2:'#e6ebe3',ink:'#20242b',mute:'#59606b',acc:'#1f3a93',acc2:'#7f9cf0','acc-deep':'#12245e',cx:'#0b8466',cy:'#c46a08',g:'#d6362b',
+             grid:'rgba(63,143,184,.26)',glow:'rgba(31,58,147,.07)',vig:'rgba(80,90,100,.12)',tshadow:'none',
+             'f-disp':"'Tektur Variable', 'Arial Narrow', sans-serif",'f-label':"'Caveat Variable', cursive",'f-math':"'Literata Variable', Georgia, serif",'disp-w':500,'disp-ls':'0','lab-k':1.3}
+};
+const $ = s => document.querySelector(s), stage = $('#stage');
+let theme = '';
+function detectTheme() {
+  const p = new URLSearchParams(location.search).get('theme');
+  if (p && TH[p]) return p;
+  try { const d = parent !== window && parent.document.documentElement.dataset.theme; if (d && TH[d]) return d; } catch (e) { /* другой источник — без темы родителя */ }
+  try { const s = localStorage.getItem('fizika.theme'); if (s && TH[s]) return s; } catch (e) { /* хранилище недоступно */ }
+  return 'neon';
+}
+function applyTheme() {
+  const id = detectTheme(); if (id === theme) return; theme = id;
+  for (const [k, v] of Object.entries(TH[id])) stage.style.setProperty('--' + k, v);
+  document.documentElement.style.setProperty('--bg1', TH[id].bg1);
+}
+applyTheme(); setInterval(applyTheme, 500);   // тема сайта поменялась — ролик перекрашивается
+
+/* ================= основа ================= */
+const W = 1920, H = 1080, DUR = 51.5, NS = 'http://www.w3.org/2000/svg';
+function S(tag, attrs = {}, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), smooth = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+const ramp = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
+const win = (t, a, b, fi = .4, fo = .4) => Math.min(smooth(ramp(t, a, a + fi)), 1 - smooth(ramp(t, b - fo, b)));
+const lerp = (a, b, u) => a + (b - a) * u;
+function fit() { const s = Math.min(innerWidth / W, innerHeight / H); stage.style.transform = `translate(-50%,-50%) scale(${s})`; }
+addEventListener('resize', fit); fit();
+
+/* надпись с нижними индексами: parts = [[текст, 'sub'?], ...] */
+function label(parent, x, y, parts, cls, anchor = 'start') {
+  const e = S('text', { x, y, class: cls, 'text-anchor': anchor }, parent);
+  for (const [txt, mod] of parts) { const s = S('tspan', mod === 'sub' ? { 'baseline-shift': '-18%', 'font-size': '68%' } : {}, e); s.textContent = txt; }
+  return e;
+}
+/* стрелка: древко (линия) + наконечник (треугольник) */
+function arrow(parent, cls, w = 6) {
+  const g = S('g', { opacity: 0 }, parent);
+  return { g, shaft: S('path', { class: 's-' + cls, 'stroke-width': w, 'stroke-linecap': 'round', fill: 'none' }, g), head: S('path', { class: 'f-' + cls }, g), w };
+}
+function setArrow(a, x1, y1, x2, y2, op = 1, hs = 20) {
+  const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy);
+  if (L < 3 || op <= .002) { a.g.setAttribute('opacity', 0); return; }
+  const h = Math.min(hs, L * .6), ux = dx / L, uy = dy / L, bx = x2 - ux * h, by = y2 - uy * h, nx = -uy * h * .5, ny = ux * h * .5;
+  a.shaft.setAttribute('d', `M${x1} ${y1}L${bx} ${by}`);
+  a.head.setAttribute('d', `M${x2} ${y2}L${bx + nx} ${by + ny}L${bx - nx} ${by - ny}Z`);
+  a.g.setAttribute('opacity', op);
+}
+
+/* ================= физика броска (в пикселях кадра) =================
+   Старт (300; пол), полёт T = 3,2 с, дальность 1320 px, высота 520 px.
+   vx = 412,5 px/с, vy0 = 650 px/с, g = 406,25 px/с². Метки через Δt = T/10. */
+const GY = 880, BR = 24, X0 = 300, WX = 170;
+const T = 3.2, VX = 412.5, VY = 650, G = 2 * VY / T, DT = T / 10, ALPHA = Math.atan2(VY, VX);
+const fx = tau => X0 + VX * tau, fy = tau => GY - BR - (VY * tau - G * tau * tau / 2);
+const fvy = tau => VY - G * tau;               // вертикальная скорость (вверх +)
+const R = VX * T;
+
+/* где мяч основного вида в момент t: [время полёта τ, видимость] */
+const FLIGHTS = [ // начало полёта, скорость воспроизведения, конец показа
+  { t0: 1.0, k: 1, until: 7.4 },
+  { t0: 8.4, k: .45, until: 19.4 },
+  { t0: 19.8, k: 1, until: 37.6 },
+  { t0: 45.6, k: 1, until: 99 }];
+function mainTau(t) {
+  for (let i = FLIGHTS.length - 1; i >= 0; i--) { const f = FLIGHTS[i]; if (t >= f.t0) return t < f.until ? clamp((t - f.t0) * f.k, 0, T) : 0; }
+  return 0;
+}
+function flightIndex(t) { for (let i = FLIGHTS.length - 1; i >= 0; i--) if (t >= FLIGHTS[i].t0) return i; return 0; }
+const ballAlpha = t => 1 - win(t, 7.25, 8.0, .25, .35) - win(t, 19.25, 19.8, .2, .3);
+
+/* ================= построение основного мира ================= */
+const mFloor = $('#mFloor');
+S('rect', { x: -1200, y: GY, width: 4320, height: 1400, class: 'floorband' }, mFloor);
+S('line', { x1: -1200, y1: GY, x2: 3120, y2: GY, class: 's-mute', 'stroke-width': 4 }, mFloor);
+for (let x = -1200; x < 3120; x += 60) S('line', { x1: x, y1: GY + 6, x2: x - 24, y2: GY + 30, class: 's-mute', 'stroke-width': 2, opacity: .35 }, mFloor);
+
+/* оси: стена-ось y и стрелка оси x */
+const mAxes = $('#mAxes');
+const axisY = S('line', { x1: WX, y1: GY, x2: WX, y2: 250, class: 's-ink', 'stroke-width': 4, 'stroke-linecap': 'round' }, mAxes);
+const axisYHead = S('path', { d: `M${WX} 236 L${WX - 12} 262 L${WX + 12} 262Z`, class: 'f-ink' }, mAxes);
+const axisYLab = label(mAxes, WX + 26, 262, [['y']], 'math f-ink');
+const axisXHead = S('path', { d: `M1846 ${GY} L1820 ${GY - 12} L1820 ${GY + 12}Z`, class: 'f-ink' }, mAxes);
+const axisXLab = label(mAxes, 1830, GY - 26, [['x']], 'math f-ink');
+
+/* пусковая площадка, угол α, стрелка υ0 */
+const mLaunch = $('#mLaunch');
+S('rect', { x: X0 - 46, y: GY - 10, width: 92, height: 14, rx: 7, class: 'f-mute' }, mLaunch);
+const launchExtra = S('g', {}, mLaunch);
+const ac = [X0 + 86, GY - BR], ae = [X0 + 86 * Math.cos(ALPHA), GY - BR - 86 * Math.sin(ALPHA)];
+S('path', { d: `M${ac[0]} ${ac[1]} A86 86 0 0 0 ${ae[0]} ${ae[1]}`, class: 's-ink', 'stroke-width': 3, fill: 'none' }, launchExtra);
+S('line', { x1: X0, y1: GY - BR, x2: X0 + 230, y2: GY - BR, class: 's-mute', 'stroke-width': 3, 'stroke-dasharray': '8 10' }, launchExtra);
+label(launchExtra, X0 + 104 * Math.cos(ALPHA / 2) + 6, GY - BR - 104 * Math.sin(ALPHA / 2) + 14, [['α']], 'math f-ink');
+const v0Arrow = arrow(mLaunch, 'acc', 7);
+const v0Lab = label(mLaunch, 0, 0, [['υ'], ['0', 'sub']], 'math f-acc');
+
+/* след полёта */
+const trail = $('#mTrail');
+{ let d = ''; for (let i = 0; i <= 160; i++) { const tau = T * i / 160; d += (i ? 'L' : 'M') + fx(tau).toFixed(1) + ' ' + fy(tau).toFixed(1); } trail.setAttribute('d', d); }
+const TL = trail.getTotalLength();
+
+/* метки-«стробоскоп» */
+const ghosts = [];
+for (let k = 0; k <= 10; k++) ghosts.push(S('circle', { cx: fx(k * DT), cy: fy(k * DT), r: BR - 2, class: 'ghost', opacity: 0 }, $('#mGhosts')));
+
+/* тени мяча на осях и засечки */
+const mProj = $('#mProj'), mTicks = $('#mTicks');
+const pLineX = S('line', { class: 's-cx', 'stroke-width': 3, 'stroke-dasharray': '6 9', opacity: 0 }, mProj);
+const pLineY = S('line', { class: 's-cy', 'stroke-width': 3, 'stroke-dasharray': '6 9', opacity: 0 }, mProj);
+const shX = S('circle', { r: 15, class: 'f-cx', opacity: 0 }, mProj);
+const shY = S('circle', { r: 15, class: 'f-cy', opacity: 0 }, mProj);
+const tickX = [], tickY = [];
+for (let k = 0; k <= 10; k++) {
+  tickX.push(S('line', { x1: fx(k * DT), y1: GY - 20, x2: fx(k * DT), y2: GY + 20, class: 's-cx', 'stroke-width': 6, 'stroke-linecap': 'round', opacity: 0 }, mTicks));
+  tickY.push(S('line', { x1: WX - 20, y1: fy(k * DT), x2: WX + 20, y2: fy(k * DT), class: 's-cy', 'stroke-width': 6, 'stroke-linecap': 'round', opacity: 0 }, mTicks));
+}
+/* брейсы «шаг Δx» под полом — показывают, что шаги равны */
+const braces = S('g', { opacity: 0 }, mTicks);
+for (let k = 0; k < 10; k++) { const a = fx(k * DT) + 8, b = fx((k + 1) * DT) - 8; S('path', { d: `M${a} ${GY + 34} q0 14 14 14 H${b - 14} q14 0 14 -14`, class: 's-cx', 'stroke-width': 3, fill: 'none' }, braces); }
+
+/* стрелки скорости, её частей и g у каждой метки */
+const KV = .2, KH = .34;
+const vA = [], vxA = [], vyA = [], gA = [], dvA = [];
+for (let k = 0; k <= 10; k++) { vxA.push(arrow($('#mVecs'), 'cx', 5)); vyA.push(arrow($('#mVecs'), 'cy', 5)); }
+for (let k = 0; k <= 10; k++) gA.push(arrow($('#mVecs'), 'g', 5));
+for (let k = 0; k <= 10; k++) vA.push(arrow($('#mVecs'), 'acc', 8));
+/* годограф: общий начальный пункт O, концы стрелок на одной вертикали */
+const OX = 860, OY = 560, mHodo = $('#mHodo');
+const hLine = S('line', { x1: OX + VX * KH, y1: OY - VY * KH - 30, x2: OX + VX * KH, y2: OY + VY * KH + 30, class: 's-ink', 'stroke-width': 3, 'stroke-dasharray': '4 10', opacity: 0 }, mHodo);
+const hDot = S('circle', { cx: OX, cy: OY, r: 9, class: 'f-ink', opacity: 0 }, mHodo);
+for (let k = 0; k < 10; k++) dvA.push(arrow(mHodo, 'g', 5));
+
+/* подписи в мире */
+const mLabels = $('#mLabels');
+const L_dx = label(mLabels, 960, GY + 112, [['Δx'], [' одинаковые']], 'lab f-cx', 'middle');
+const L_dy = label(mLabels, WX + 40, 330, [['Δy'], [' разные']], 'lab f-cy');
+const L_v = label(mLabels, 0, 0, [['υ']], 'math f-acc');
+const L_vx = label(mLabels, 0, 0, [['υ'], ['x', 'sub']], 'math f-cx');
+const L_vy = label(mLabels, 0, 0, [['υ'], ['y', 'sub']], 'math f-cy');
+const L_top = label(mLabels, fx(T / 2) + 70, fy(T / 2) - 36, [['υ'], ['y', 'sub'], [' = 0']], 'math f-cy');
+const L_g = label(mLabels, fx(2 * DT) + 22, fy(2 * DT) + 88, [['g']], 'math f-g');
+const L_dv = label(mLabels, OX + VX * KH + 40, OY + 12, [['Δυ = g·Δt']], 'math f-g');
+const L_fx = label(mLabels, 1060, GY + 120, [['x = υ'], ['0', 'sub'], [' cos α · t']], 'math f-cx', 'middle');
+const L_fy = label(mLabels, WX + 40, 330, [['y = υ'], ['0', 'sub'], [' sin α · t − gt²/2']], 'math f-cy');
+for (const e of [L_dx, L_dy, L_v, L_vx, L_vy, L_top, L_g, L_dv, L_fx, L_fy]) e.setAttribute('opacity', 0);
+
+/* мяч-герой и пыль при приземлении */
+function makeBall(parent, grad) {
+  const g = S('g', {}, parent);
+  S('circle', { r: BR * 2.6, fill: 'url(#gGlow)' }, g);
+  S('circle', { r: BR, fill: `url(#${grad})` }, g);
+  S('circle', { cx: -7, cy: -8, r: 6, fill: '#fff', opacity: .55 }, g);
+  return g;
+}
+const mBall = makeBall($('#mBallG'), 'gBall');
+function makeDust(parent) { const arr = []; for (let i = 0; i < 12; i++) arr.push(S('circle', { r: 4 + (i % 3) * 2, class: 'f-mute', opacity: 0 }, parent)); return arr; }
+function renderDust(arr, x, since, gy = GY) {
+  arr.forEach((c, i) => {
+    if (since < 0 || since > .9) { c.setAttribute('opacity', 0); return; }
+    const a = Math.PI * (.08 + .84 * i / 11), v = 150 + 70 * ((i * 37) % 5) / 5;
+    c.setAttribute('cx', x + Math.cos(a) * v * since); c.setAttribute('cy', Math.min(gy - 4, gy - Math.sin(a) * v * .55 * since + 320 * since * since));
+    c.setAttribute('opacity', (1 - since / .9) * .8);
+  });
+}
+const mDust = makeDust($('#mDust'));
+const LANDS = FLIGHTS.map(f => f.t0 + T / f.k);
+
+/* ================= вид 2: уронить или бросить ================= */
+const DGY = 900, DH = 560, DY0 = DGY - BR - DH, DXS = 520, DXD = DXS - 18;   // центр шаров опускается на 560 px; синий (роняют) чуть левее
+const DTF = Math.sqrt(2 * DH / G), DDT = DTF / 10, D_T0 = 39.0, D_K = .5;
+$('#dFloor').append(S('rect', { x: -1200, y: DGY, width: 4320, height: 1400, class: 'floorband' }));
+S('line', { x1: -1200, y1: DGY, x2: 3120, y2: DGY, class: 's-mute', 'stroke-width': 4 }, $('#dFloor'));
+for (let x = -1200; x < 3120; x += 60) S('line', { x1: x, y1: DGY + 6, x2: x - 24, y2: DGY + 30, class: 's-mute', 'stroke-width': 2, opacity: .35 }, $('#dFloor'));
+{ const tw = $('#dTower');
+  S('rect', { x: 250, y: DY0 + BR, width: DXD - 250 - BR - 6, height: DGY - DY0 - BR, class: 'f-mute', opacity: .28 }, tw);
+  S('rect', { x: 250, y: DY0 + BR, width: DXD - 250 - BR - 6, height: DGY - DY0 - BR, class: 's-mute', 'stroke-width': 3, fill: 'none' }, tw);
+  for (let y = DY0 + BR + 70; y < DGY; y += 70) S('line', { x1: 250, y1: y, x2: DXD - BR - 6, y2: y, class: 's-mute', 'stroke-width': 2, opacity: .5 }, tw); }
+const dGh1 = [], dGh2 = [], dLn = [];
+for (let k = 0; k <= 10; k++) {
+  const tau = k * DDT, y = DY0 + G * tau * tau / 2;
+  dLn.push(S('line', { x1: DXD, y1: y, x2: DXS + VX * tau, y2: y, class: 's-ink', 'stroke-width': 2, 'stroke-dasharray': '5 9', opacity: 0 }, $('#dLines')));
+  dGh1.push(S('circle', { cx: DXD, cy: y, r: BR - 2, class: 'ghost2', opacity: 0 }, $('#dGhosts')));
+  dGh2.push(S('circle', { cx: DXS + VX * tau, cy: y, r: BR - 2, class: 'ghost', opacity: 0 }, $('#dGhosts')));
+}
+const dBall1 = makeBall($('#dBalls'), 'gBall2'), dBall2 = makeBall($('#dBalls'), 'gBall');
+const dDust1 = makeDust($('#dDust')), dDust2 = makeDust($('#dDust'));
+const L_same = label($('#dLabels'), DXS + VX * 5 * DDT / 2, DY0 + G * (5 * DDT) ** 2 / 2 - 18, [['одна высота']], 'lab f-ink', 'middle');
+L_same.setAttribute('opacity', 0);
+
+/* ================= камера ================= */
+const ballX = t => fx(mainTau(t)), ballY = t => fy(mainTau(t));
+const CAM = [ // [время, зум, центр x, центр y]; центр может быть функцией времени (камера ведёт тень мяча)
+  [0, 1.35, 560, 690], [0.9, 1.35, 560, 690], [2.9, 1, 960, 540], [4.0, 1, 960, 540], [4.7, 1.08, 1180, 520], [6.3, 1, 960, 540],
+  [10.5, 1, 960, 540], [11.2, 1.5, t => clamp(ballX(t), 700, 1300), 770], [12.4, 1.5, t => clamp(ballX(t), 700, 1300), 770],
+  [13.1, 1.5, 470, t => clamp(ballY(t) + BR, 380, 700)], [14.5, 1.5, 470, t => clamp(ballY(t) + BR, 380, 700)], [15.5, 1, 960, 540],
+  [24.9, 1, 960, 540], [25.6, 1.7, 960, 420], [27.2, 1.7, 960, 420], [27.9, 1, 960, 540],
+  [32.7, 1, 960, 540], [33.4, 1.4, 1010, 600], [36.4, 1.4, 1010, 600], [37.2, 1, 960, 540], [99, 1, 960, 540]];
+const DCAM = [[0, 1.3, 600, 430], [39.0, 1.3, 600, 430], [41.4, 1, 960, 560], [42.1, 1.07, 960, 620], [43.3, 1, 960, 560], [99, 1, 960, 560]];
+const val = (v, t) => typeof v === 'function' ? v(t) : v;
+function camAt(K, t) {
+  for (let i = 1; i < K.length; i++) if (t <= K[i][0]) {
+    const A = K[i - 1], B = K[i], u = smooth((t - A[0]) / (B[0] - A[0]));
+    return [lerp(A[1], B[1], u), lerp(val(A[2], t), val(B[2], t), u), lerp(val(A[3], t), val(B[3], t), u)];
+  }
+  const L = K[K.length - 1]; return [L[1], val(L[2], t), val(L[3], t)];
+}
+const camStr = ([z, cx, cy], t) => `translate(960 540) scale(${z * (1 + Math.sin(t * .8) * .006)}) translate(${-cx} ${-cy})`;
+
+/* ================= отрисовка: чистая функция времени ================= */
+function renderMain(t) {
+  const fi = flightIndex(t), f = FLIGHTS[fi], tau = mainTau(t), bx = fx(tau), by = fy(tau);
+  $('#mCam').setAttribute('transform', camStr(camAt(CAM, t), t));
+  const hodoBg = win(t, 31.0, 37.4, 1.0, .5);
+  mFloor.setAttribute('opacity', 1 - .75 * hodoBg); mLaunch.setAttribute('opacity', 1 - .85 * hodoBg);
+  $('#mGridWrap').setAttribute('transform', `translate(${(t * 7) % 300} ${(t * 3) % 300})`);   // фон медленно плывёт
+  const gl = $('#mGlow'); gl.setAttribute('cx', bx); gl.setAttribute('cy', by);
+  mBall.setAttribute('transform', `translate(${bx} ${by})`); mBall.setAttribute('opacity', ballAlpha(t));
+
+  /* сколько меток уже оставил мяч в этом полёте */
+  const shown = k => t >= f.t0 && t < f.until && (t - f.t0) * f.k >= k * DT - 1e-6;
+  const sceneFade = fi === 0 ? 1 - smooth(ramp(t, 7.0, 7.4)) : fi === 2 ? 1 - smooth(ramp(t, 37.0, 37.5)) : 1;
+  const hodo = win(t, 31.0, 37.4, 1.0, .5);                              // годограф: всё прочее притушить
+  const ghostOp = (fi === 1 || fi === 2) ? 1 : sceneFade;
+  ghosts.forEach((c, k) => {
+    let on = 0;
+    if (fi === 1 || fi === 2) on = (t >= 8.4 && (fi === 2 || (t - 8.4) * .45 >= k * DT - 1e-6)) ? 1 : 0;
+    else on = shown(k) ? 1 : 0;
+    c.setAttribute('opacity', on * ghostOp * (fi === 2 ? sceneFade : 1) * (1 - hodo * .75));
+  });
+  /* след */
+  let prog = 0, trOp = 1;
+  if (fi === 0) { prog = clamp((t - 1) / T, 0, 1); trOp = sceneFade; }
+  else if (fi === 1 || fi === 2) { prog = fi === 2 ? 1 : clamp((t - 8.4) * .45 / T, 0, 1); trOp = (fi === 2 ? sceneFade : 1) * (1 - hodo * .75); }
+  else prog = clamp((t - 45.6) / T, 0, 1);
+  trail.setAttribute('stroke-dasharray', `${TL * prog} ${TL}`); trail.setAttribute('opacity', trOp * .55);
+
+  /* запуск: угол и υ0 */
+  const la = win(t, .2, 2.2, .4, .5) + win(t, 45.1, 46.6, .4, .5);
+  launchExtra.setAttribute('opacity', la);
+  const v0a = win(t, .35, 1.6, .3, .4) + win(t, 45.2, 46.2, .3, .4);
+  const v0len = 190 * (t < 40 ? smooth(ramp(t, .35, .8)) : smooth(ramp(t, 45.2, 45.6)));
+  const sx = X0, sy = GY - BR;
+  setArrow(v0Arrow, sx, sy, sx + Math.cos(ALPHA) * v0len, sy - Math.sin(ALPHA) * v0len, v0a);
+  v0Lab.setAttribute('x', sx + Math.cos(ALPHA) * v0len + 18); v0Lab.setAttribute('y', sy - Math.sin(ALPHA) * v0len + 10); v0Lab.setAttribute('opacity', v0a);
+
+  /* оси и тени: вид B и финал */
+  const axOp = win(t, 7.9, 19.0, .6, .6) + win(t, 45.0, 52, .6, .1);
+  for (const e of [axisY, axisYHead, axisYLab]) e.setAttribute('opacity', axOp);
+  for (const e of [axisXHead, axisXLab]) e.setAttribute('opacity', Math.max(axOp, .0));
+  const prOp = win(t, 8.4, 18.8, .5, .5) + win(t, 45.6, 52, .4, .1);
+  shX.setAttribute('cx', bx); shX.setAttribute('cy', GY); shY.setAttribute('cx', WX); shY.setAttribute('cy', by);
+  pLineX.setAttribute('x1', bx); pLineX.setAttribute('y1', by + BR); pLineX.setAttribute('x2', bx); pLineX.setAttribute('y2', GY);
+  pLineY.setAttribute('x1', bx - BR); pLineY.setAttribute('y1', by); pLineY.setAttribute('x2', WX); pLineY.setAttribute('y2', by);
+  for (const e of [shX, shY]) e.setAttribute('opacity', prOp);
+  for (const e of [pLineX, pLineY]) e.setAttribute('opacity', prOp * .8);
+  const tkOp = win(t, 8.4, 18.8, .2, .5);
+  tickX.forEach((e, k) => e.setAttribute('opacity', (t - 8.4) * .45 >= k * DT - 1e-6 ? tkOp : 0));
+  tickY.forEach((e, k) => e.setAttribute('opacity', (t - 8.4) * .45 >= k * DT - 1e-6 ? tkOp : 0));
+  braces.setAttribute('opacity', win(t, 11.0, 18.8, .5, .5));
+  L_dx.setAttribute('opacity', win(t, 11.4, 18.8, .4, .5));
+  L_dy.setAttribute('opacity', win(t, 13.3, 18.8, .4, .5));
+
+  /* скорость и её части (вид C) */
+  const vOn = k => t >= 19.8 + k * DT;
+  const vDim = 1 - .62 * win(t, 23.5, 31.0, .4, .5);
+  const fly = k => smooth(ramp(t, 31.0 + k * .07, 32.3 + k * .07));    // стрелки слетаются в точку O
+  for (let k = 0; k <= 10; k++) {
+    const tau = k * DT, gx = fx(tau), gy = fy(tau), vy = fvy(tau);
+    const grow = smooth(ramp(t, 19.8 + k * DT, 20.05 + k * DT)), u = fly(k), sc = lerp(KV, KH, u);
+    const ox = lerp(gx, OX, u), oy = lerp(gy, OY, u);
+    const op = (vOn(k) ? 1 : 0) * win(t, 19.8, 37.4, .1, .5) * lerp(vDim, 1, u);
+    setArrow(vA[k], ox, oy, ox + VX * sc * grow, oy - vy * sc * grow, op, 26);
+    const cg = smooth(ramp(t, 23.6 + k * .05, 23.9 + k * .05)), cg2 = smooth(ramp(t, 24.4 + k * .05, 24.7 + k * .05));
+    const cop = win(t, 23.5, 28.0, .1, .4);
+    setArrow(vxA[k], gx, gy, gx + VX * KV * cg, gy, cop);
+    setArrow(vyA[k], gx, gy, gx, gy - vy * KV * cg2, cop, 16);
+    const gg = smooth(ramp(t, 28.0 + k * .05, 28.35 + k * .05));
+    setArrow(gA[k], gx, gy, gx, gy + 96 * gg, win(t, 27.9, 31.2, .1, .4));
+  }
+  L_v.setAttribute('x', fx(0) + VX * KV + 14); L_v.setAttribute('y', fy(0) - VY * KV + 4); L_v.setAttribute('opacity', win(t, 20.0, 23.6, .3, .3));
+  L_vx.setAttribute('x', fx(0) + VX * KV + 12); L_vx.setAttribute('y', fy(0) + 14); L_vx.setAttribute('opacity', win(t, 23.8, 27.9, .3, .3));
+  L_vy.setAttribute('x', fx(0) - 66); L_vy.setAttribute('y', fy(0) - VY * KV + 30); L_vy.setAttribute('opacity', win(t, 24.6, 27.9, .3, .3));
+  L_top.setAttribute('opacity', win(t, 25.6, 27.7, .3, .3));
+  L_g.setAttribute('opacity', win(t, 28.4, 31.1, .3, .3));
+  /* годограф: вертикаль через концы стрелок и одинаковые Δυ */
+  hLine.setAttribute('opacity', win(t, 32.6, 37.3, .5, .4)); hDot.setAttribute('opacity', win(t, 31.6, 37.3, .4, .4));
+  dvA.forEach((a, k) => {
+    const y1 = OY - fvy(k * DT) * KH, y2 = OY - fvy((k + 1) * DT) * KH, gr = smooth(ramp(t, 33.5 + k * .1, 33.75 + k * .1));
+    setArrow(a, OX + VX * KH + 26, y1 + 3, OX + VX * KH + 26, lerp(y1 + 3, y2 - 3, gr), win(t, 33.5, 37.3, .1, .4), 14);
+  });
+  L_dv.setAttribute('x', OX + VX * KH + 60); L_dv.setAttribute('opacity', win(t, 34.4, 37.3, .4, .4));
+
+  /* финал: формулы как предметы мира */
+  L_fx.setAttribute('opacity', win(t, 46.6, 52, .5, .1)); L_fy.setAttribute('opacity', win(t, 47.4, 52, .5, .1));
+
+  /* пыль при приземлении */
+  const li = LANDS.findIndex((tl, i) => t >= tl && t < tl + .9 && t < FLIGHTS[i].until);
+  renderDust(mDust, R + X0, li >= 0 ? t - LANDS[li] : -1);
+}
+
+function renderDrop(t) {
+  $('#dCam').setAttribute('transform', camStr(camAt(DCAM, t), t));
+  $('#dGridWrap').setAttribute('transform', `translate(${(t * 7) % 300} ${(t * 3) % 300})`);
+  const tau = clamp((t - D_T0) * D_K, 0, DTF), y = DY0 + G * tau * tau / 2;
+  dBall1.setAttribute('transform', `translate(${DXD} ${y})`);
+  dBall2.setAttribute('transform', `translate(${DXS + VX * tau} ${y})`);
+  const gl = $('#dGlow'); gl.setAttribute('cx', DXS + VX * tau / 2); gl.setAttribute('cy', y);
+  const fade = 1 - smooth(ramp(t, 44.6, 45.0));
+  for (let k = 0; k <= 10; k++) {
+    const on = (t - D_T0) * D_K >= k * DDT - 1e-6 ? fade : 0;
+    dGh1[k].setAttribute('opacity', on); dGh2[k].setAttribute('opacity', on); dLn[k].setAttribute('opacity', on * .7);
+  }
+  L_same.setAttribute('opacity', win(t, 40.6, 44.8, .4, .3));
+  const land = D_T0 + DTF / D_K;
+  renderDust(dDust1, DXD, t >= land ? t - land : -1, DGY); renderDust(dDust2, DXS + VX * DTF, t >= land ? t - land : -1, DGY);
+}
+
+/* ================= шкала: смена видов и большие фразы ================= */
+const tl = gsap.timeline({ paused: true });
+function whip(t, from, to, dir = 1) {
+  tl.to(from, { x: -160 * dir, filter: 'blur(22px)', duration: .28, ease: 'power2.in' }, t);
+  tl.set(from, { className: 'view off', x: 0, filter: 'blur(0px)' }, t + .28);
+  tl.set(to, { className: 'view', x: 160 * dir, filter: 'blur(22px)' }, t + .28);
+  tl.to(to, { x: 0, filter: 'blur(0px)', duration: .4, ease: 'power3.out' }, t + .28);
+}
+/* вход с размытием по направлению движения; выход быстрее входа */
+function say(sel, tIn, tOut, from = 'left') {
+  const dx = from === 'left' ? -90 : from === 'right' ? 90 : 0, dy = from === 'up' ? -60 : from === 'down' ? 60 : 0;
+  tl.fromTo(sel, { opacity: 0, x: dx, y: dy, filter: 'blur(16px)' }, { opacity: 1, x: 0, y: 0, filter: 'blur(0px)', duration: .8, ease: 'power4.out', immediateRender: false }, tIn);
+  tl.to(sel, { opacity: 0, y: -40, filter: 'blur(12px)', duration: .4, ease: 'power2.in' }, tOut);
+}
+say('#s1a', .3, 6.9, 'left');
+say('#s1b', 4.5, 6.9, 'down');
+say('#s2', 11.0, 12.7, 'down');
+say('#s3', 13.0, 15.2, 'right');
+say('#s4', 15.8, 18.7, 'left');
+say('#s5', 20.0, 23.2, 'left');
+say('#s6', 23.6, 25.2, 'right');
+say('#s7', 25.6, 27.5, 'down');
+say('#s8', 28.0, 30.9, 'left');
+say('#s9', 33.6, 37.0, 'left');
+say('#s10', 37.9, 40.8, 'right');
+say('#s11', 42.25, 44.6, 'right');
+say('#s12', 46.0, 51.1, 'right');
+whip(37.6, '#vMain', '#vDrop', 1);
+whip(45.0, '#vDrop', '#vMain', -1);
+tl.to({}, { duration: .01 }, DUR);
+
+function render() { const t = tl.time(); renderMain(t); renderDrop(t); }
+gsap.ticker.add(render);
+
+/* ================= управление: автозапуск и повтор, без плеера =================
+   Пауза бывает по трём причинам: зритель нажал «Пауза» (кнопка под роликом на сайте или пробел),
+   ролик ушёл с экрана (зачем крутить невидимое) или в системе включено «уменьшить движение» —
+   тогда ролик сам не запускается и показывает итоговый кадр с формулами. */
+const q = new URLSearchParams(location.search);
+const REDUCE = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+const REST_FRAME = 48.6;                     // кадр-итог: парабола, тени и обе формулы
+let userPaused = REDUCE || q.has('clean'), onScreen = true, started = false;
+function postState() { if (parent !== window) parent.postMessage({ fizika: 'video-state', paused: userPaused }, '*'); }
+function sync() {
+  if (!started) return;
+  const run = !userPaused && onScreen;
+  if (run && tl.paused()) tl.play(); else if (!run && !tl.paused()) tl.pause();
+}
+let resting = REDUCE;                        // стоим на кадре-итоге: первый показ начинаем с начала
+function toggle() {
+  userPaused = !userPaused;
+  if (!userPaused && resting) { resting = false; tl.time(0); }
+  sync(); postState();
+}
+function start() { tl.play(0); }
+tl.eventCallback('onComplete', () => { if (!userPaused && onScreen) start(); });
+window.OPENER = { W, H, DURATION: DUR, tl, ready: false, seek(t) { tl.pause(t, false); render(); }, play: start, seekFrame(t) { this.seek(t); return Promise.resolve(); } };
+addEventListener('keydown', e => {
+  if (/^[rR]$/.test(e.key)) { userPaused = false; start(); postState(); }
+  if (e.code === 'Space') { e.preventDefault(); toggle(); }
+});
+addEventListener('message', e => { const d = e.data; if (e.source === parent && d && d.fizika === 'video' && d.cmd === 'toggle') toggle(); });
+if ('IntersectionObserver' in window) new IntersectionObserver(es => { onScreen = es[es.length - 1].isIntersecting; sync(); }).observe(stage);
+if (q.has('debug')) {
+  const dbg = $('#dbg'); dbg.style.display = 'flex'; const sc = $('#dScrub'), ck = $('#dClock'); let drag = false;
+  gsap.ticker.add(() => { if (!drag) sc.value = String(tl.time() / DUR * 1000); ck.textContent = tl.time().toFixed(2) + 's'; $('#dPlay').textContent = tl.paused() ? 'Play' : 'Pause'; });
+  sc.addEventListener('pointerdown', () => { drag = true; tl.pause(); }); addEventListener('pointerup', () => drag = false);
+  sc.addEventListener('input', () => { tl.pause(); tl.time(sc.value / 1000 * DUR); }); $('#dPlay').onclick = () => tl.paused() ? tl.play() : tl.pause();
+}
+document.fonts.ready.then(() => {
+  started = true;
+  if (REDUCE && !q.has('clean')) window.OPENER.seek(REST_FRAME); else render();
+  window.OPENER.ready = true;
+  if (!userPaused) start();
+  postState();
+});
+</script>
+</body>
+</html>

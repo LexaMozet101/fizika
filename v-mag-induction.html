@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="ru">
+<!-- Made with the Bang Motion skill by Bang Tutorial (https://youtube.com/bangtutorial) - MIT -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ролик: электромагнитная индукция</title>
+<!--
+  Ролик к теме «Электромагнитная индукция». 62 с, 16:9, без звука.
+  Главная мысль: ток рождает изменение потока, и этот ток всегда мешает изменению.
+  Всё, что видно в кадре, считается из времени шкалы tl.time() (никаких Date.now / Math.random),
+  поэтому кадр всегда один и тот же: можно листать (?debug=1) и снимать покадрово (?clean=1).
+  Цвета и шрифты берутся из оформления сайта: ?theme=..., тема страницы-родителя (iframe) или сохранённая тема.
+-->
+<link rel="stylesheet" href="assets/fonts.css?v=2dc5d3d5">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg1,#050705)}
+#stage{position:absolute;left:50%;top:50%;width:1920px;height:1080px;overflow:hidden;color:var(--ink);font-family:var(--f-label);
+  background:radial-gradient(110% 85% at 50% 105%,var(--bg2),var(--bg1) 70%)}
+#stage svg{position:absolute;inset:0;width:1920px;height:1080px;overflow:visible}
+/* цвета через классы: переменные темы работают и в SVG */
+.f-acc{fill:var(--acc)}.f-cx{fill:var(--cx)}.f-cy{fill:var(--cy)}.f-g{fill:var(--g)}.f-ink{fill:var(--ink)}.f-mute{fill:var(--mute)}.f-bg2{fill:var(--bg2)}
+.s-acc{stroke:var(--acc)}.s-cx{stroke:var(--cx)}.s-cy{stroke:var(--cy)}.s-g{stroke:var(--g)}.s-ink{stroke:var(--ink)}.s-mute{stroke:var(--mute)}
+.lab{font-family:var(--f-label);font-size:calc(40px * var(--lab-k));font-weight:600}
+.math{font-family:var(--f-math);font-style:italic;font-size:46px;font-weight:500}
+.math.big{font-size:66px}.math.huge{font-size:128px}.lab.cap{font-size:calc(52px * var(--lab-k))}
+.floorband{fill:var(--bg1);opacity:.55}
+/* большая фраза: один уровень текста, плюс подписи внутри мира */
+.say{position:absolute;font-family:var(--f-disp);font-weight:var(--disp-w);font-size:104px;line-height:1.02;letter-spacing:var(--disp-ls);
+  color:var(--ink);text-shadow:var(--tshadow);white-space:nowrap;opacity:0}
+.say .m{font-family:var(--f-math);font-style:italic}
+.say .hl{color:var(--acc)}
+.tl{left:120px;top:96px}.tr{right:120px;top:96px;text-align:right}.tc{left:0;right:0;top:96px;text-align:center}
+.bc{left:0;right:0;bottom:84px;text-align:center}.bl{left:120px;bottom:84px}.br{right:120px;bottom:84px;text-align:right}
+#vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(95% 95% at 50% 50%,transparent 62%,var(--vig))}
+#dbg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);display:none;gap:12px;align-items:center;padding:10px 16px;border-radius:14px;
+  background:rgba(14,16,22,.9);color:#cfd5e3;font:13px system-ui;z-index:50}
+#dbg input{width:420px}#dbg span{font-variant-numeric:tabular-nums;min-width:6ch}
+</style>
+</head>
+<body>
+<div id="stage">
+  <svg width="0" height="0" style="position:absolute"><defs>
+    <radialGradient id="gGlow"><stop offset="0" style="stop-color:var(--glow)"/><stop offset="1" style="stop-color:var(--glow);stop-opacity:0"/></radialGradient>
+    <radialGradient id="gDisk" cx="40%" cy="35%" r="75%"><stop offset="0" style="stop-color:var(--bg2)"/><stop offset="1" style="stop-color:var(--bg1)"/></radialGradient>
+    <pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse"><path d="M60 0H0V60" fill="none" style="stroke:var(--grid)" stroke-width="2"/></pattern>
+    <pattern id="grid5" width="300" height="300" patternUnits="userSpaceOnUse"><path d="M300 0H0V300" fill="none" style="stroke:var(--grid)" stroke-width="3"/></pattern>
+  </defs></svg>
+
+  <!-- один мир, камера ездит между площадками -->
+  <svg viewBox="0 0 1920 1080"><g id="cam">
+    <g id="gridWrap"><rect x="-2100" y="-1200" width="11400" height="12400" fill="url(#grid)"/><rect x="-2100" y="-1200" width="11400" height="12400" fill="url(#grid5)" opacity=".8"/></g>
+    <circle id="glow" r="620" fill="url(#gGlow)"/>
+    <g id="marks"></g><g id="things"></g><g id="vecs"></g><g id="labels"></g>
+  </g></svg>
+
+  <div id="vig"></div>
+  <div id="ui">
+    <div class="say tr" id="s1">Поток растёт: есть ток</div>
+    <div class="say tr" id="s2">Поле сильное, но постоянное: <span class="hl">тока нет</span></div>
+    <div class="say tr" id="s3">Убывает: ток в другую сторону</div>
+    <div class="say tr" id="s4">Тянем перемычку: лампа горит</div>
+    <div class="say tr" id="s5">Сила Ампера <span class="hl">тормозит</span></div>
+    <div class="say tr" id="s6">Генератор: рамка вращается</div>
+    <div class="say tr" id="s7">Где поток ноль, <span class="hl">ЭДС наибольшая</span></div>
+    <div class="say tr" id="s8">Два магнита, две трубки</div>
+    <div class="say tr" id="s9">В меди <span class="hl">держат токи</span></div>
+  </div>
+  <div id="dbg"><button id="dPlay">Pause</button><input id="dScrub" type="range" min="0" max="1000" value="0"><span id="dClock">0.00s</span></div>
+</div>
+
+<script src="assets/vendor/gsap.min.js?v=ff86cb55"></script>
+<script>
+/* ================= оформление: четыре палитры сайта (как в ролике первой темы) ================= */
+const TH = {
+  gold:     {bg1:'#0c0b09',bg2:'#1d1810',ink:'#ede5d3',mute:'#9d927c',acc:'#e3b866',acc2:'#fbe7b4','acc-deep':'#8a6224',cx:'#7fbfd2',cy:'#ee8f5c',g:'#e85b4c',
+             grid:'rgba(214,170,92,.07)',glow:'rgba(214,170,92,.22)',vig:'rgba(0,0,0,.5)',tshadow:'0 4px 24px rgba(0,0,0,.6)',
+             'f-disp':"'Forum', Georgia, serif",'f-label':"'Manrope Variable', system-ui, sans-serif",'f-math':"'Literata Variable', Georgia, serif",'disp-w':400,'disp-ls':'0','lab-k':1},
+  neon:     {bg1:'#050705',bg2:'#0c160b',ink:'#e8eee2',mute:'#7d8a74',acc:'#a3ec37',acc2:'#e2ffad','acc-deep':'#4f7d10',cx:'#45d7ff',cy:'#ff5cc8',g:'#ff5a4f',
+             grid:'rgba(163,236,55,.08)',glow:'rgba(163,236,55,.2)',vig:'rgba(0,0,0,.55)',tshadow:'0 0 26px rgba(163,236,55,.25)',
+             'f-disp':"'Oswald Variable', 'Arial Narrow', sans-serif",'f-label':"'Golos Text Variable', system-ui, sans-serif",'f-math':"'Literata Variable', Georgia, serif",'disp-w':500,'disp-ls':'.01em','lab-k':1},
+  copper:   {bg1:'#1a1816',bg2:'#2c231b',ink:'#efe6da',mute:'#a59b8f',acc:'#e0893b',acc2:'#ffd2a3','acc-deep':'#7a3f12',cx:'#8fc6b4',cy:'#eac35c',g:'#dd563c',
+             grid:'rgba(224,137,59,.07)',glow:'rgba(224,137,59,.2)',vig:'rgba(0,0,0,.5)',tshadow:'0 4px 24px rgba(0,0,0,.55)',
+             'f-disp':"'Playfair Display Variable', Georgia, serif",'f-label':"'PT Sans', system-ui, sans-serif",'f-math':"'Literata Variable', Georgia, serif",'disp-w':600,'disp-ls':'0','lab-k':1},
+  notebook: {bg1:'#f3f5f0',bg2:'#e6ebe3',ink:'#20242b',mute:'#59606b',acc:'#1f3a93',acc2:'#7f9cf0','acc-deep':'#12245e',cx:'#0b8466',cy:'#c46a08',g:'#d6362b',
+             grid:'rgba(63,143,184,.26)',glow:'rgba(31,58,147,.07)',vig:'rgba(80,90,100,.12)',tshadow:'none',
+             'f-disp':"'Tektur Variable', 'Arial Narrow', sans-serif",'f-label':"'Caveat Variable', cursive",'f-math':"'Literata Variable', Georgia, serif",'disp-w':500,'disp-ls':'0','lab-k':1.3}
+};
+const $ = s => document.querySelector(s), stage = $('#stage');
+let theme = '';
+function detectTheme() {
+  const p = new URLSearchParams(location.search).get('theme');
+  if (p && TH[p]) return p;
+  try { const d = parent !== window && parent.document.documentElement.dataset.theme; if (d && TH[d]) return d; } catch (e) { /* другой источник — без темы родителя */ }
+  try { const s = localStorage.getItem('fizika.theme'); if (s && TH[s]) return s; } catch (e) { /* хранилище недоступно */ }
+  return 'neon';
+}
+function applyTheme() {
+  const id = detectTheme(); if (id === theme) return; theme = id;
+  for (const [k, v] of Object.entries(TH[id])) stage.style.setProperty('--' + k, v);
+  document.documentElement.style.setProperty('--bg1', TH[id].bg1);
+}
+applyTheme(); setInterval(applyTheme, 500);   // тема сайта поменялась — ролик перекрашивается
+
+/* ================= основа ================= */
+const W = 1920, H = 1080, DUR = 62, NS = 'http://www.w3.org/2000/svg';
+function S(tag, attrs = {}, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), smooth = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+const ramp = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
+const win = (t, a, b, fi = .4, fo = .4) => Math.min(smooth(ramp(t, a, a + fi)), 1 - smooth(ramp(t, b - fo, b)));
+const lerp = (a, b, u) => a + (b - a) * u;
+function fit() { const s = Math.min(innerWidth / W, innerHeight / H); stage.style.transform = `translate(-50%,-50%) scale(${s})`; }
+addEventListener('resize', fit); fit();
+
+/* надпись с нижними индексами: parts = [[текст, 'sub' | 'up'?], ...], 'up' — прямой шрифт (ln, const) */
+function label(parent, x, y, parts, cls, anchor = 'start') {
+  const e = S('text', { x, y, class: cls, 'text-anchor': anchor, opacity: 0 }, parent);
+  for (const [txt, mod] of parts) { const s = S('tspan', mod === 'sub' ? { 'baseline-shift': '-18%', 'font-size': '68%' } : mod === 'sup' ? { 'baseline-shift': '42%', 'font-size': '64%' } : mod === 'up' ? { style: 'font-style:normal' } : {}, e); s.textContent = txt; }
+  return e;
+}
+function place(e, x, y, op) { e.setAttribute('x', x); e.setAttribute('y', y); e.setAttribute('opacity', op); }
+/* стрелка: древко (линия) + наконечник (треугольник) */
+function arrow(parent, cls, w = 6) {
+  const g = S('g', { opacity: 0 }, parent);
+  return { g, shaft: S('path', { class: 's-' + cls, 'stroke-width': w, 'stroke-linecap': 'round', fill: 'none' }, g), head: S('path', { class: 'f-' + cls }, g) };
+}
+function setArrow(a, x1, y1, x2, y2, op = 1, hs = 22) {
+  const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy);
+  if (L < 3 || op <= .002) { a.g.setAttribute('opacity', 0); return; }
+  const h = Math.min(hs, L * .6), ux = dx / L, uy = dy / L, bx = x2 - ux * h, by = y2 - uy * h, nx = -uy * h * .5, ny = ux * h * .5;
+  a.shaft.setAttribute('d', `M${x1} ${y1}L${bx} ${by}`);
+  a.head.setAttribute('d', `M${x2} ${y2}L${bx + nx} ${by + ny}L${bx - nx} ${by - ny}Z`);
+  a.g.setAttribute('opacity', op);
+}
+
+/* ================= мир: всё — функции времени ================= */
+const YA = 0, YB = 2600, YC = 5200, YD = 7800, YE = 10400;
+/* ---------- построение ---------- */
+const things = $('#things'), marks = $('#marks'), vecs = $('#vecs'), labs = $('#labels'), M = 'math big ';
+const L0 = (cls, w, dash, par = marks) => S('path', Object.assign({ class: cls, 'stroke-width': w, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, dash ? { 'stroke-dasharray': dash } : {}), par);
+const O = (o, v) => o.setAttribute('opacity', Math.max(0, v).toFixed(3)), mix = (a, b, k) => a + (b - a) * k;
+const at = (g, x, y, o) => { g.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`); O(g, o); };
+const cross = (x0, y0, nx, ny, st) => { const p = L0('s-cx', 5); let d = ''; for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const x = x0 + i * st, y = y0 + j * st; d += `M${x - 13} ${y - 13}L${x + 13} ${y + 13}M${x - 13} ${y + 13}L${x + 13} ${y - 13}`; } p.setAttribute('d', d); return p; };
+/* A: кольцо в меняющемся поле от нас, рядом график потока */
+const AX = 560, AY = YA + 130, RA = 260, fA = cross(AX - 330, AY - 330, 7, 7, 110), ringA = S('circle', { cx: AX, cy: AY, r: RA, class: 's-cy', 'stroke-width': 18, fill: 'none' }, marks), chA = Array.from({ length: 14 }, () => S('circle', { r: 15, class: 'f-acc' }, things)), aA = [0, 1, 2].map(() => arrow(vecs, 'acc', 12));
+const HX = 1080, HY = YA + 400, HW = 660, axA = L0('s-mute', 5), crA = L0('s-cx', 11), ptA = S('circle', { r: 20, class: 'f-ink' }, things), nA = [label(labs, HX + 6, HY - 330, [['поток']], 'lab cap f-mute', 'start'), label(labs, HX + HW, HY + 74, [['t']], M + 'f-mute', 'middle')];
+axA.setAttribute('d', `M${HX} ${HY - 300}V${HY}H${HX + HW + 20}`);
+const phiA = (u) => (u < .3 ? smooth(u / .3) : u < .6 ? 1 : u < .9 ? 1 - smooth((u - .6) / .3) : 0), dphA = (u) => (phiA(Math.min(1, u + .002)) - phiA(Math.max(0, u - .002))) / .004;
+/* B: рельсы */
+const BT = YB - 80, BB = YB + 340, fB = cross(420, YB - 10, 10, 3, 140), railB = L0('s-ink', 12), barB = L0('s-cy', 20), lampB = S('circle', { cx: 230, cy: YB + 130, r: 62, class: 's-acc', 'stroke-width': 10 }, marks), glowB = [1, 2, 3].map((k) => S('circle', { cx: 230, cy: YB + 130, r: 62 + 34 * k, class: 'f-acc' }, marks)), chB = Array.from({ length: 12 }, () => S('circle', { r: 14, class: 'f-acc' }, things)), vB = arrow(vecs, 'cx', 13), fBr = arrow(vecs, 'acc', 16), nB = [label(labs, 0, 0, [['υ']], M + 'f-cx', 'middle'), label(labs, 0, 0, [['F']], M + 'f-acc', 'middle')];
+railB.setAttribute('d', `M230 ${YB + 68}V${BT}H1700M230 ${YB + 192}V${BB}H1700`);
+/* C: генератор */
+const CX = 480, CY = YC + 130, fC = [-1, 0, 1].map(() => arrow(vecs, 'cx', 9)), frC = L0('s-cy', 26), nrC = arrow(vecs, 'acc', 11), nBC = label(labs, 150, YC - 110, [['B']], M + 'f-cx', 'middle'), nnC = label(labs, 0, 0, [['n']], M + 'f-acc', 'middle'), KX = 1010, KW = 760, axC = L0('s-mute', 5), c1 = L0('s-cx', 10), c2 = L0('s-acc', 10), p1C = S('circle', { r: 18, class: 'f-cx' }, things), p2C = S('circle', { r: 18, class: 'f-acc' }, things), nC = [label(labs, KX - 24, YC - 96, [['поток']], 'lab cap f-cx', 'end'), label(labs, KX - 24, YC + 254, [['ЭДС']], 'lab cap f-acc', 'end')];
+axC.setAttribute('d', `M${KX} ${YC}H${KX + KW}M${KX} ${YC + 350}H${KX + KW}M${KX} ${YC - 130}V${YC + 130}M${KX} ${YC + 220}V${YC + 480}`);
+/* D: трубки */
+const tubeD = [[620, 's-mute', 'пластик'], [1220, 's-cy', 'медь']].map(([x, c, t]) => { const p = L0(c, 14); p.setAttribute('d', `M${x - 80} ${YD - 210}V${YD + 460}M${x + 80} ${YD - 210}V${YD + 460}`); const g = S('g', {}, things); S('rect', { x: -52, y: -62, width: 104, height: 62, class: 'f-cy' }, g); S('rect', { x: -52, y: 0, width: 104, height: 62, class: 'f-cx' }, g); const a = S('text', { x: 0, y: -14, class: 'math big f-ink', 'text-anchor': 'middle' }, g), b = S('text', { x: 0, y: 48, class: 'math big f-ink', 'text-anchor': 'middle' }, g); a.textContent = 'N'; b.textContent = 'S'; a.style.fontSize = b.style.fontSize = '48px'; return { x, p, g, n: label(labs, x, YD + 560, [[t]], 'lab cap f-mute', 'middle') }; }), eddD = Array.from({ length: 14 }, (_, i) => S('ellipse', { cx: 1220, cy: YD - 180 + i * 46, rx: 80, ry: 20, class: 's-acc', fill: 'none', 'stroke-width': 9 }, marks)), fD = arrow(vecs, 'acc', 14), floorD = L0('s-mute', 6); floorD.setAttribute('d', `M460 ${YD + 500}H1380`);
+const FIN = [['поток меняется:', [['ЭДС = −dΦ/dt']]], ['провод движется:', [['ЭДС = Bυl']]], ['рамка вращается:', [['ЭДС = NBSω·sin ωt']]]];
+const fin = FIN.map(([a, b], i) => ({ cap: label(labs, 560, YE - 170 + i * 170, [[a]], 'lab cap f-mute', 'end'), f: label(labs, 620, YE - 160 + i * 170, b, 'math huge ' + (i === 0 ? 'f-acc' : 'f-ink')) }));
+
+/* ================= камера ================= */
+const CAM = [ // [время, зум, центр x, центр y]
+  [0, .96, 960, 110], [15, .96, 960, 110], [16.2, .96, 960, YB + 110],
+  [28.4, .96, 960, YB + 110], [29.6, .96, 960, YC + 110], [42.4, .96, 960, YC + 110], [43.6, .96, 960, YD + 110], [55.4, .96, 960, YD + 110], [56.6, 1, 960, YE], [99, 1, 960, YE]];
+const val = (v, t) => typeof v === 'function' ? v(t) : v;
+function camAt(t) {
+  for (let i = 1; i < CAM.length; i++) if (t <= CAM[i][0]) {
+    const A = CAM[i - 1], B = CAM[i], u = smooth((t - A[0]) / (B[0] - A[0]));
+    return [lerp(A[1], B[1], u), lerp(val(A[2], t), val(B[2], t), u), lerp(val(A[3], t), val(B[3], t), u)];
+  }
+  const E = CAM[CAM.length - 1]; return [E[1], val(E[2], t), val(E[3], t)];
+}
+const camStr = ([z, cx, cy], t) => `translate(960 540) scale(${z * (1 + Math.sin(t * .8) * .006)}) translate(${-cx} ${-cy})`;
+
+/* ================= отрисовка: чистая функция времени ================= */
+const intA = (u) => phiA(u); // пройденный путь зарядов = −Φ (в долях), поэтому при постоянном поле они стоят
+function renderA(t) {
+  const on = win(t, .1, 15.6, .4, .5), u = ramp(t, 1.2, 14.4), f = phiA(u), e = dphA(u); O(fA, on * (.12 + .88 * f)); O(ringA, on); chA.forEach((c, i) => { const a = 2 * Math.PI * i / 14 + 2.2 * f; c.setAttribute('cx', (AX + RA * Math.cos(a)).toFixed(1)); c.setAttribute('cy', (AY - RA * Math.sin(a)).toFixed(1)); O(c, on * .9); });
+  aA.forEach((v, i) => { const w = Math.sign(e), a = .5 + 2 * Math.PI * i / 3, k = Math.min(1, Math.abs(e) / 5) * 130, r = RA + 54, x = AX + r * Math.cos(a), y = AY - r * Math.sin(a), ux = -Math.sin(a) * w, uy = -Math.cos(a) * w; setArrow(v, x - ux * k / 2, y - uy * k / 2, x + ux * k / 2, y + uy * k / 2, on * Math.min(1, Math.abs(e))); });
+  O(axA, on); nA.forEach((n) => O(n, on)); let d = ''; for (let i = 0; i <= 120; i++) { const q = u * i / 120; d += `${i ? 'L' : 'M'}${(HX + HW * q).toFixed(1)} ${(HY - 250 * phiA(q)).toFixed(1)}`; } crA.setAttribute('d', d); O(crA, on); ptA.setAttribute('cx', HX + HW * u); ptA.setAttribute('cy', HY - 250 * f); O(ptA, on);
+}
+function renderB(t) {
+  const on = win(t, 15.4, 29, .5, .5), u = smooth(ramp(t, 17, 18)), x = 620 + 88 * Math.max(0, t - 17.5) + 22 * u, s = 230 * Math.max(0, t - 17.4); O(fB, on * .6); O(railB, on); barB.setAttribute('d', `M${x} ${BT - 24}V${BB + 24}`); O(barB, on); O(lampB, on); lampB.style.fill = 'var(--bg1)'; glowB.forEach((g, i) => O(g, on * u * [.5, .22, .1][i]));
+  const P = [[x, BB], [x, BT], [230, BT], [230, BB], [x, BB]], len = [BB - BT, x - 230, BB - BT, x - 230], T = 2 * (BB - BT + x - 230); chB.forEach((c, i) => { let q = (s + T * i / 12) % T, k = 0; while (q > len[k] && k < 3) { q -= len[k]; k++; } const w = q / len[k]; c.setAttribute('cx', mix(P[k][0], P[k + 1][0], w).toFixed(1)); c.setAttribute('cy', mix(P[k][1], P[k + 1][1], w).toFixed(1)); O(c, on * (k === 2 && w > .3 && w < .7 ? 0 : 1)); });
+  setArrow(vB, x + 16, YB + 60, x + 196, YB + 60, on * u); nB[0].setAttribute('x', x + 120); nB[0].setAttribute('y', YB + 24); O(nB[0], on * u); const q = smooth(ramp(t, 21.6, 22.8)); setArrow(fBr, x - 16, YB + 240, x - 16 - 200 * q, YB + 240, on * q); nB[1].setAttribute('x', x - 120); nB[1].setAttribute('y', YB + 206); O(nB[1], on * q);
+}
+function renderC(t) {
+  const on = win(t, 29, 43, .5, .5), a = Math.max(0, t - 30.4) * .9, k = Math.min(1, a / (3.5 * Math.PI)), R = 210; fC.forEach((v, i) => setArrow(v, 150, CY + (i - 1) * 190, 830, CY + (i - 1) * 190, on * .6)); O(nBC, on); frC.setAttribute('d', `M${(CX - R * Math.sin(a)).toFixed(1)} ${(CY - R * Math.cos(a)).toFixed(1)}L${(CX + R * Math.sin(a)).toFixed(1)} ${(CY + R * Math.cos(a)).toFixed(1)}`); O(frC, on); const nx = CX + 170 * Math.cos(a), ny = CY - 170 * Math.sin(a); setArrow(nrC, CX, CY, nx, ny, on); nnC.setAttribute('x', (CX + 215 * Math.cos(a)).toFixed(1)); nnC.setAttribute('y', (CY - 215 * Math.sin(a) + 18).toFixed(1)); O(nnC, on);
+  O(axC, on); nC.forEach((n) => O(n, on)); const Z = (q) => KX + KW * q / (3.5 * Math.PI); let d1 = '', d2 = ''; const am = Math.min(a, 3.5 * Math.PI); for (let i = 0; i <= 160; i++) { const q = am * i / 160; d1 += `${i ? 'L' : 'M'}${Z(q).toFixed(1)} ${(YC - 110 * Math.cos(q)).toFixed(1)}`; d2 += `${i ? 'L' : 'M'}${Z(q).toFixed(1)} ${(YC + 350 - 110 * Math.sin(q)).toFixed(1)}`; } c1.setAttribute('d', d1); c2.setAttribute('d', d2); O(c1, on); O(c2, on); p1C.setAttribute('cx', Z(am)); p1C.setAttribute('cy', YC - 110 * Math.cos(am)); p2C.setAttribute('cx', Z(am)); p2C.setAttribute('cy', YC + 350 - 110 * Math.sin(am)); O(p1C, on); O(p2C, on);
+}
+function renderD(t) {
+  const on = win(t, 43, 56, .5, .5), s = Math.max(0, t - 45.2), top = YD - 150, end = YD + 438, y1 = Math.min(end, top + 420 * s * s), v = 62, y2 = Math.min(end, top + v * (s - .35 * (1 - Math.exp(-s / .35)))); O(floorD, on); tubeD.forEach((q, i) => { O(q.p, on * (i ? .75 : .6)); at(q.g, q.x, i ? y2 : y1, on); O(q.n, on); }); const run = s > 0 && y2 < end ? Math.min(1, s / .8) : 0; eddD.forEach((e, i) => { const dy = YD - 180 + i * 46 - y2; O(e, on * run * Math.min(1, Math.abs(dy) / 60) * Math.exp(-(((Math.abs(dy) - 75) / 60) ** 2))); });
+  setArrow(fD, 1330, y2, 1330, y2 - 150, on * run);
+}
+function renderFinal(t) { fin.forEach((r, i) => { const o = win(t, 56.6 + i * .5, DUR + 1, .4, .1); O(r.cap, o); O(r.f, o); }); }
+function render() {
+  const t = tl.time(), c = camAt(t);
+  $('#cam').setAttribute('transform', camStr(c, t));
+  const gl = $('#glow'); gl.setAttribute('cx', c[1]); gl.setAttribute('cy', c[2]);
+  renderA(t); renderB(t); renderC(t); renderD(t); renderFinal(t);
+}
+
+/* ================= шкала: большие фразы ================= */
+const tl = gsap.timeline({ paused: true });
+/* вход с размытием по направлению движения; выход быстрее входа */
+function say(sel, tIn, tOut, from = 'left') {
+  const dx = from === 'left' ? -90 : from === 'right' ? 90 : 0, dy = from === 'up' ? -60 : from === 'down' ? 60 : 0;
+  tl.fromTo(sel, { opacity: 0, x: dx, y: dy, filter: 'blur(16px)' }, { opacity: 1, x: 0, y: 0, filter: 'blur(0px)', duration: .8, ease: 'power4.out', immediateRender: false }, tIn);
+  tl.to(sel, { opacity: 0, y: -40, filter: 'blur(12px)', duration: .4, ease: 'power2.in' }, tOut);
+}
+say('#s1', .8, 5, 'right');
+say('#s2', 5.4, 9, 'up');
+say('#s3', 9.4, 13.2, 'right');
+say('#s4', 16.4, 21, 'right');
+say('#s5', 21.6, 28.4, 'up');
+say('#s6', 30, 35, 'right');
+say('#s7', 35.6, 42.4, 'up');
+say('#s8', 44, 48, 'right');
+say('#s9', 48.6, 55.4, 'up');
+tl.to({}, { duration: .01 }, DUR);
+gsap.ticker.add(render);
+
+/* ================= управление: автозапуск и повтор, без плеера =================
+   Пауза бывает по трём причинам: зритель нажал «Пауза» (кнопка под роликом на сайте или пробел),
+   ролик ушёл с экрана (зачем крутить невидимое) или в системе включено «уменьшить движение» —
+   тогда ролик сам не запускается и показывает итоговый кадр с формулами. */
+const q = new URLSearchParams(location.search);
+const REDUCE = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+const REST_FRAME = 61;                     // кадр-итог
+let userPaused = REDUCE || q.has('clean'), onScreen = true, started = false;
+function postState() { if (parent !== window) parent.postMessage({ fizika: 'video-state', paused: userPaused }, '*'); }
+function sync() {
+  if (!started) return;
+  const run = !userPaused && onScreen;
+  if (run && tl.paused()) tl.play(); else if (!run && !tl.paused()) tl.pause();
+}
+let resting = REDUCE;                        // стоим на кадре-итоге: первый показ начинаем с начала
+function toggle() {
+  userPaused = !userPaused;
+  if (!userPaused && resting) { resting = false; tl.time(0); }
+  sync(); postState();
+}
+function start() { tl.play(0); }
+tl.eventCallback('onComplete', () => { if (!userPaused && onScreen) start(); });
+window.OPENER = { W, H, DURATION: DUR, tl, ready: false, seek(t) { tl.pause(t, false); render(); }, play: start, seekFrame(t) { this.seek(t); return Promise.resolve(); } };
+addEventListener('keydown', e => {
+  if (/^[rR]$/.test(e.key)) { userPaused = false; start(); postState(); }
+  if (e.code === 'Space') { e.preventDefault(); toggle(); }
+});
+addEventListener('message', e => { const d = e.data; if (e.source === parent && d && d.fizika === 'video' && d.cmd === 'toggle') toggle(); });
+if ('IntersectionObserver' in window) new IntersectionObserver(es => { onScreen = es[es.length - 1].isIntersecting; sync(); }).observe(stage);
+if (q.has('debug')) {
+  const dbg = $('#dbg'); dbg.style.display = 'flex'; const sc = $('#dScrub'), ck = $('#dClock'); let drag = false;
+  gsap.ticker.add(() => { if (!drag) sc.value = String(tl.time() / DUR * 1000); ck.textContent = tl.time().toFixed(2) + 's'; $('#dPlay').textContent = tl.paused() ? 'Play' : 'Pause'; });
+  sc.addEventListener('pointerdown', () => { drag = true; tl.pause(); }); addEventListener('pointerup', () => drag = false);
+  sc.addEventListener('input', () => { tl.pause(); tl.time(sc.value / 1000 * DUR); }); $('#dPlay').onclick = () => tl.paused() ? tl.play() : tl.pause();
+}
+document.fonts.ready.then(() => {
+  started = true;
+  if (REDUCE && !q.has('clean')) window.OPENER.seek(REST_FRAME); else render();
+  window.OPENER.ready = true;
+  if (!userPaused) start();
+  postState();
+});
+</script>
+</body>
+</html>

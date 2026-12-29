@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ru" data-theme="neon">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Выбор оформления — Физика насквозь</title>
+<meta name="description" content="Общая физика для студентов: теория по-научному и простыми словами, анимации, тесты и задачи.">
+<script>(function(){var ok=["gold","neon","copper","notebook"],t='neon';try{var q=new URLSearchParams(location.search).get('theme'),c=q||localStorage.getItem('fizika.theme');if(ok.indexOf(c)>=0)t=c;}catch(e){}document.documentElement.setAttribute('data-theme',t);if(/[?&]embed=1/.test(location.search))document.documentElement.classList.add('embed');})();</script>
+<link rel="stylesheet" href="assets/fonts.css?v=2dc5d3d5">
+<link rel="stylesheet" href="assets/vendor/katex/katex.min.css?v=ede4551e">
+<link rel="stylesheet" href="assets/site.css?v=a17d7867">
+</head>
+<body class="page-design">
+<a class="skip" href="#main">Перейти к содержанию</a>
+<header class="topbar">
+  <a class="brand" href="index.html"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 27 C 9 3, 19 3, 29 27" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12.5" cy="10.2" r="2.6" fill="currentColor"/><path d="M12.5 10.2 l7 -2.6" stroke="currentColor" stroke-width="1.6"/><path d="M19.5 7.6 l-2.6 -1.1 m2.6 1.1 l-1.6 2.2" stroke="currentColor" stroke-width="1.6" fill="none"/></svg><span>Физика насквозь</span></a>
+  
+  <div class="topbar-tools">
+    <a class="xp-mini" href="index.html" data-xp-mini title="Твои очки и ранг"></a>
+    <button type="button" class="theme-btn" data-theme-open aria-expanded="false" aria-controls="theme-menu" aria-label="Оформление"><svg class="tb-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 2.5a7.5 7.5 0 0 1 0 15z" fill="currentColor"/></svg><span class="tb-text">Оформление</span></button>
+    <div class="theme-menu" id="theme-menu" data-theme-menu hidden><p class="theme-menu-title">Оформление</p><ul><li><button type="button" data-set-theme="gold"><span class="swatch swatch-gold" aria-hidden="true"></span><span>Чёрное золото</span></button></li><li><button type="button" data-set-theme="neon"><span class="swatch swatch-neon" aria-hidden="true"></span><span>Неон</span></button></li><li><button type="button" data-set-theme="copper"><span class="swatch swatch-copper" aria-hidden="true"></span><span>Графит и медь</span></button></li><li><button type="button" data-set-theme="notebook"><span class="swatch swatch-notebook" aria-hidden="true"></span><span>Инженерная тетрадь</span></button></li></ul><a href="design.html">Сравнить все четыре</a></div>
+  </div>
+</header>
+<main id="main" class="design">
+<header class="dz-head">
+  <h1>Выбор оформления</h1>
+  <p>Один и тот же сайт в четырёх вариантах. Переключай, что показать, листай внутри окошек и выбирай. Выбор можно поменять в любой момент кнопкой «Оформление» вверху.</p>
+  <div class="dz-switch" role="group" aria-label="Что показать">
+    <button type="button" data-dz-show="index.html" aria-pressed="true">Главная</button>
+    <button type="button" data-dz-show="t-mech-kinematics.html" aria-pressed="false">Тема</button>
+    <button type="button" data-dz-show="t-mech-kinematics.html#problems" aria-pressed="false">Задачи</button>
+  </div>
+</header>
+<div class="dz-grid">
+<article class="dz-card" data-dz="gold">
+  <header><span class="dz-letter">A</span><h2>Чёрное золото</h2><p>Чёрный фон, золото со свечением, кольца прогресса</p></header>
+  <div class="dz-frame"><iframe data-dz-frame src="index.html?theme=gold&embed=1" title="Оформление «Чёрное золото»" loading="lazy" tabindex="-1"></iframe></div>
+  <button type="button" class="dz-pick" data-set-theme="gold" data-go="index.html">Выбрать «Чёрное золото»</button>
+</article>
+<article class="dz-card" data-dz="neon">
+  <header><span class="dz-letter">B</span><h2>Неон</h2><p>Чёрный и кислотно-зелёный, крупные цифры, календарь занятий</p></header>
+  <div class="dz-frame"><iframe data-dz-frame src="index.html?theme=neon&embed=1" title="Оформление «Неон»" loading="lazy" tabindex="-1"></iframe></div>
+  <button type="button" class="dz-pick" data-set-theme="neon" data-go="index.html">Выбрать «Неон»</button>
+</article>
+<article class="dz-card" data-dz="copper">
+  <header><span class="dz-letter">C</span><h2>Графит и медь</h2><p>Тёмная фактура, медные кнопки, шрифт с засечками</p></header>
+  <div class="dz-frame"><iframe data-dz-frame src="index.html?theme=copper&embed=1" title="Оформление «Графит и медь»" loading="lazy" tabindex="-1"></iframe></div>
+  <button type="button" class="dz-pick" data-set-theme="copper" data-go="index.html">Выбрать «Графит и медь»</button>
+</article>
+<article class="dz-card" data-dz="notebook">
+  <header><span class="dz-letter">D</span><h2>Инженерная тетрадь</h2><p>Бумага в клетку, синие чернила, красная ручка</p></header>
+  <div class="dz-frame"><iframe data-dz-frame src="index.html?theme=notebook&embed=1" title="Оформление «Инженерная тетрадь»" loading="lazy" tabindex="-1"></iframe></div>
+  <button type="button" class="dz-pick" data-set-theme="notebook" data-go="index.html">Выбрать «Инженерная тетрадь»</button>
+</article>
+</div>
+</main>
+<footer class="foot">
+  <p>Теория, рисунки и задачи написаны для этого сайта по учебникам общей физики (Трофимова, Огурцов, лекции СПбГАСУ). Прогресс хранится только в твоём браузере.</p>
+  <p><button type="button" class="linkish" data-progress-code>Перенести прогресс</button></p>
+</footer>
+<dialog class="code-dialog" data-code-dialog>
+  <form method="dialog">
+    <h2>Код прогресса</h2>
+    <p>Скопируй код здесь и вставь его на другом устройстве. Прогресс там дополнится, а не заменится.</p>
+    <label>Твой код<textarea readonly rows="4" data-code-out></textarea></label>
+    <button type="button" data-code-copy>Скопировать</button>
+    <label>Код с другого устройства<textarea rows="4" data-code-in placeholder="FZ1-…"></textarea></label>
+    <p class="code-msg" data-code-msg role="status"></p>
+    <div class="dialog-actions"><button type="button" data-code-import>Добавить прогресс</button><button value="close">Закрыть</button></div>
+  </form>
+</dialog>
+<script src="assets/vendor/katex/katex.min.js?v=6d07aa75"></script>
+<script src="assets/course.js?v=ada84266"></script>
+<script src="assets/app.js?v=d7052efa"></script>
+<script>App.initDesign();</script>
+</body>
+</html>
