@@ -1,0 +1,30 @@
+{
+ "name": "Физика насквозь",
+ "short_name": "Физика",
+ "lang": "ru",
+ "description": "Общая физика для студентов: теория по-научному и простыми словами, анимации, тесты и задачи.",
+ "id": "kurs.html",
+ "start_url": "kurs.html",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#050705",
+ "theme_color": "#050705",
+ "icons": [
+  {
+   "src": "assets/art/icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "assets/art/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "assets/art/icon-mask-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}

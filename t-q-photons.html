@@ -6,6 +6,9 @@
 <title>Фотоэффект и фотоны — Физика насквозь</title>
 <meta name="description" content="Фотоэффект и фотоны: теория по-научному и простыми словами, анимации, тест и задачи с решениями.">
 <link rel="icon" href="assets/icon.svg?v=383a139a" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/art/icon-180.png?v=dc469105">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#050705">
 <link rel="canonical" href="https://lexamozet101.github.io/fizika/t-q-photons.html">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="ru_RU">
@@ -18,7 +21,7 @@
 <script>(function(){var ok=["gold","neon","copper","notebook"],t='neon';try{var q=new URLSearchParams(location.search).get('theme'),c=q||localStorage.getItem('fizika.theme');if(ok.indexOf(c)>=0)t=c;}catch(e){}document.documentElement.setAttribute('data-theme',t);if(/[?&]embed=1/.test(location.search))document.documentElement.classList.add('embed');})();</script>
 <link rel="stylesheet" href="assets/fonts.css?v=2dc5d3d5">
 <link rel="stylesheet" href="assets/vendor/katex/katex.min.css?v=ede4551e">
-<link rel="stylesheet" href="assets/site.css?v=c8e82a10">
+<link rel="stylesheet" href="assets/site.css?v=f2a42661">
 </head>
 <body class="page-topic">
 <a class="skip" href="#main">Перейти к содержанию</a>
@@ -26,6 +29,7 @@
   <a class="brand" href="index.html"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 27 C 9 3, 19 3, 29 27" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12.5" cy="10.2" r="2.6" fill="currentColor"/><path d="M12.5 10.2 l7 -2.6" stroke="currentColor" stroke-width="1.6"/><path d="M19.5 7.6 l-2.6 -1.1 m2.6 1.1 l-1.6 2.2" stroke="currentColor" stroke-width="1.6" fill="none"/></svg><span>Физика насквозь</span></a>
   <nav class="crumbs" aria-label="Где я"><a href="kurs.html">Курс</a><span aria-hidden="true">/</span><a href="kurs.html#sec-q">8. Квантовая физика</a><span aria-hidden="true">/</span><span>Тема 2 из 7</span></nav>
   <div class="topbar-tools">
+    <a class="theme-btn find-btn" href="formuly.html" aria-label="Формулы и поиск"><svg class="tb-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12.7 12.7 L17.5 17.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span class="tb-text">Найти</span></a>
     <a class="xp-mini" href="kurs.html" data-xp-mini title="Твои очки и ранг"></a>
     <button type="button" class="theme-btn" data-theme-open aria-expanded="false" aria-controls="theme-menu" aria-label="Оформление"><svg class="tb-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 2.5a7.5 7.5 0 0 1 0 15z" fill="currentColor"/></svg><span class="tb-text">Оформление</span></button>
     <div class="theme-menu" id="theme-menu" data-theme-menu hidden><p class="theme-menu-title">Оформление</p><ul><li><button type="button" data-set-theme="gold"><span class="swatch swatch-gold" aria-hidden="true"></span><span>Чёрное золото</span></button></li><li><button type="button" data-set-theme="neon"><span class="swatch swatch-neon" aria-hidden="true"></span><span>Неон</span></button></li><li><button type="button" data-set-theme="copper"><span class="swatch swatch-copper" aria-hidden="true"></span><span>Графит и медь</span></button></li><li><button type="button" data-set-theme="notebook"><span class="swatch swatch-notebook" aria-hidden="true"></span><span>Инженерная тетрадь</span></button></li></ul><a href="design.html">Сравнить все четыре</a></div>
@@ -518,6 +522,7 @@ M1001 80h400000v40h-400000z"/></svg></span></span></span><span class="vlist-s">�
   <h2>Шпаргалка формул</h2>
   <p>Формула без условий применимости опасна, поэтому рядом с каждой написано, когда ей можно пользоваться.</p>
   <table><thead class="sr-only"><tr><th scope="col">Формула</th><th scope="col">Когда применять</th></tr></thead><tbody><tr><td class="f-tex">\varepsilon = h\nu = \dfrac{hc}\lambda</td><td class="f-when">Любой фотон. В эВ и нм: <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ε</mi><mo>=</mo><mn>1240</mn><mi mathvariant="normal">/</mi><mi>λ</mi></mrow><annotation encoding="application/x-tex">\varepsilon = 1240/\lambda</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.4306em;"></span><span class="mord mathnormal">ε</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">1240/</span><span class="mord mathnormal">λ</span></span></span></span>.</td></tr><tr><td class="f-tex">p = \dfrac h\lambda = \dfrac\varepsilon c</td><td class="f-when">Импульс фотона, направлен по лучу.</td></tr><tr><td class="f-tex">h\nu = A + \dfrac{m\ups_{\max}^2}2</td><td class="f-when">Внешний фотоэффект, один фотон на один электрон, скорости много меньше c.</td></tr><tr><td class="f-tex">\lambda_{\max} = \dfrac{hc}A</td><td class="f-when">Красная граница: при более длинных волнах фотоэффекта нет.</td></tr><tr><td class="f-tex">eU_{\text{з}} = \dfrac{m\ups_{\max}^2}2</td><td class="f-when">Задерживающее напряжение, анод и катод из одного металла.</td></tr><tr><td class="f-tex">p = \dfrac{E_e}c(1 + \rho)</td><td class="f-when">Давление света по нормали, <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ρ</mi></mrow><annotation encoding="application/x-tex">\rho</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.625em;vertical-align:-0.1944em;"></span><span class="mord mathnormal">ρ</span></span></span></span> — доля отражённого.</td></tr><tr><td class="f-tex">\lambda' - \lambda = \lambda_C(1 - \cos\theta)</td><td class="f-when">Рассеяние на свободном покоящемся электроне.</td></tr><tr><td class="f-tex">\lambda_{\min} = \dfrac{hc}{eU}</td><td class="f-when">Край сплошного рентгеновского спектра.</td></tr></tbody></table>
+  <p class="f-all"><a href="formuly.html">Формулы всего курса</a>: найти нужную или распечатать.</p>
 </section>
 <section class="block explain" id="explain" data-block="explain"><h2>Объясни сам</h2><div data-explain></div></section>
 <section class="block quiz" id="quiz" data-block="quiz"><h2>Тест по теме</h2><div data-quiz></div></section>
@@ -542,8 +547,8 @@ M1001 80h400000v40h-400000z"/></svg></span></span></span><span class="vlist-s">�
   </form>
 </dialog>
 <script src="assets/vendor/katex/katex.min.js?v=6d07aa75"></script>
-<script src="assets/course.js?v=ada84266"></script>
-<script src="assets/app.js?v=d7052efa"></script>
+<script src="assets/course.js?v=be85b870"></script>
+<script src="assets/app.js?v=de757af1"></script>
 <script src="assets/data/q-photons.js?v=fd29dee8"></script>
 <script>App.initTopic("q-photons");</script>
 </body>

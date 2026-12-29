@@ -166,7 +166,12 @@
     mastered: 120, grade5: 60, grade4: 40, grade3: 15,
     probClean: 25, probHint: 15, probShown: 5, qual: 15,
     check: 3, explain: 15,
+    ticket: 10, review: 10, final5: 100, final4: 70, final3: 30,
   };
+
+  // Повторение: через сколько дней после сдачи теста (и дальше после каждого удачного повторения).
+  const REVIEW_DAYS = [1, 3, 7, 21];
+  const DAY_MS = 864e5;
 
   // Ранги: чем больше очков, тем богаче карточка.
   const RANKS = [
@@ -190,7 +195,7 @@
   }
 
   function blank() {
-    return { v: VERSION, topics: {}, days: {}, created: Date.now() };
+    return { v: VERSION, topics: {}, days: {}, exam: {}, review: {}, finals: {}, created: Date.now() };
   }
 
   // ---------- проверка данных ----------
@@ -238,12 +243,32 @@
     };
   }
 
+  // Билеты: доля мыслей из образца при последнем ответе. Итоговая: лучшая и последняя, в процентах.
+  function cleanTicket(e) {
+    if (!isObj(e) || num(e.last, 0, 100) === null) return undefined;
+    return { last: num(e.last, 0, 100), n: Math.round(num(e.n, 0, 1e6) || 0), at: stamp(e.at) || 0 };
+  }
+
+  function cleanReview(r) {
+    if (!isObj(r)) return undefined;
+    const step = Math.round(num(r.step, 0, REVIEW_DAYS.length) || 0);
+    return { step, top: Math.max(step, Math.round(num(r.top, 0, REVIEW_DAYS.length) || 0)), at: stamp(r.at) || 0 };
+  }
+
+  function cleanFinal(f) {
+    if (!isObj(f) || num(f.best, 0, 100) === null) return undefined;
+    return { best: num(f.best, 0, 100), last: num(f.last, 0, 100) || 0, attempts: Math.round(num(f.attempts, 0, 1e6) || 0), at: stamp(f.at) || 0 };
+  }
+
   function sanitize(s) {
     if (!isObj(s) || !isObj(s.topics)) throw new Error('неверный формат прогресса');
     return {
       v: VERSION,
       topics: cleanMap(s.topics, cleanTopic),
       days: cleanMap(s.days, (n) => { const x = num(n, 0, 1e6); return x === null ? undefined : Math.round(x); }, DAY_RE),
+      exam: cleanMap(s.exam, cleanTicket),
+      review: cleanMap(s.review, cleanReview),
+      finals: cleanMap(s.finals, cleanFinal),
       created: stamp(s.created) || Date.now(),
     };
   }
@@ -362,7 +387,55 @@
     save();
   }
 
+  function ticketAnswered(n, pct) {
+    const was = state.exam[n];
+    state.exam[n] = { last: pct, n: (was ? was.n : 0) + 1, at: Date.now() };
+    activity();
+    save();
+  }
+
+  // Повторение темы: всё вспомнил — следующий, более длинный перерыв; половину — тот же; меньше — сначала.
+  function reviewed(id, right, total) {
+    const was = state.review[id] || { step: 0, top: 0 };
+    const share = right / total;
+    const step = share >= PASS_PCT / 100 ? Math.min(REVIEW_DAYS.length, was.step + 1) : share >= 0.5 ? was.step : 0;
+    state.review[id] = { step, top: Math.max(was.top, step), at: Date.now() };
+    activity();
+    save();
+    return reviewPlan(id);
+  }
+
+  function finalResult(id, pct) {
+    const was = state.finals[id] || { best: 0, attempts: 0 };
+    state.finals[id] = { best: Math.max(was.best, pct), last: pct, attempts: was.attempts + 1, at: Date.now() };
+    activity();
+    save();
+    return grade(pct);
+  }
+
   // ---------- выводы из фактов ----------
+
+  const ticketState = (n) => (state.exam[n] ? (state.exam[n].last >= PASS_PCT ? 'know' : 'weak') : 'new');
+
+  // Когда повторять тему. null — тест ещё не сдан; done — все четыре повторения пройдены.
+  // Считаем календарными днями: сдал тест поздно вечером, а повторить можно уже завтра утром.
+  function reviewPlan(id) {
+    const t = peek(id);
+    if (!t || !t.quiz || t.quiz.best < PASS_PCT) return null;
+    const r = state.review[id] || { step: 0, at: 0 };
+    if (r.step >= REVIEW_DAYS.length) return { id, step: r.step, done: true, days: 1e6 };
+    const from = new Date(r.at || t.quiz.lastAt || Date.now() - REVIEW_DAYS[0] * DAY_MS);
+    from.setHours(12, 0, 0, 0);
+    from.setDate(from.getDate() + REVIEW_DAYS[r.step]);
+    const today = new Date();
+    today.setHours(12, 0, 0, 0);
+    return { id, step: r.step, done: false, date: from, days: Math.round((from - today) / DAY_MS) };
+  }
+
+  // Все темы в повторении: сначала те, что ждут дольше всех.
+  function reviewList() {
+    return Object.keys(state.topics).filter(courseTopic).map(reviewPlan).filter(Boolean).sort((a, b) => a.days - b.days);
+  }
 
   function courseTopic(id) {
     const c = g.COURSE;
@@ -398,7 +471,11 @@
   }
 
   function totalXp() {
-    return Object.keys(state.topics).reduce((sum, id) => sum + topicXp(id), 0);
+    const topics = Object.keys(state.topics).reduce((sum, id) => sum + topicXp(id), 0);
+    const tickets = Object.keys(state.exam).filter((n) => ticketState(n) === 'know').length * XP.ticket;
+    const reviews = Object.values(state.review).reduce((sum, r) => sum + r.top, 0) * XP.review;
+    const finals = Object.values(state.finals).reduce((sum, f) => sum + (XP[`final${grade(f.best)}`] || 0), 0);
+    return topics + tickets + reviews + finals;
   }
 
   function rank(xp = totalXp()) {
@@ -504,6 +581,7 @@
       else {
         out.quiz.best = Math.max(out.quiz.best, b.quiz.best);
         out.quiz.attempts = Math.max(out.quiz.attempts, b.quiz.attempts);
+        if ((b.quiz.lastAt || 0) > (out.quiz.lastAt || 0)) { out.quiz.lastAt = b.quiz.lastAt; out.quiz.last = b.quiz.last; }
       }
     }
     return out;
@@ -523,6 +601,17 @@
     const next = JSON.parse(JSON.stringify(state));
     for (const [id, t] of Object.entries(other.topics)) next.topics[id] = mergeTopic(next.topics[id], t);
     for (const [d, n] of Object.entries(other.days)) next.days[d] = Math.max(next.days[d] || 0, n);
+    // Билеты и повторения: верим более свежей записи. Итоговые: лучший результат из двух.
+    const fresher = (a, b) => (!a || b.at > a.at ? b : a);
+    for (const [n, e] of Object.entries(other.exam)) next.exam[n] = fresher(next.exam[n], e);
+    for (const [id, r] of Object.entries(other.review)) {
+      const top = Math.max(r.top, next.review[id] ? next.review[id].top : 0);
+      next.review[id] = Object.assign({}, fresher(next.review[id], r), { top });
+    }
+    for (const [id, f] of Object.entries(other.finals)) {
+      const best = Math.max(f.best, next.finals[id] ? next.finals[id].best : 0);
+      next.finals[id] = Object.assign({}, fresher(next.finals[id], f), { best });
+    }
     state = next;
     save();
   }
@@ -532,8 +621,9 @@
   }
 
   g.Progress = {
-    XP, RANKS, PASS_PCT, dayKey, grade,
-    readChunk, answerCheck, quizResult, problemSolved, explainDone,
+    XP, RANKS, PASS_PCT, REVIEW_DAYS, dayKey, grade,
+    readChunk, answerCheck, quizResult, problemSolved, explainDone, ticketAnswered, reviewed, finalResult,
+    ticketState, reviewPlan, reviewList, courseTopic,
     peek, isMastered, topicXp, totalXp, rank, streak, bestStreak, heat, sectionStats,
     exportCode, importCode, onChange, requestPersist,
     get state() { return state; },
@@ -694,7 +784,8 @@
         finish(ok, [h('div', { html: `Ответ: ${g.F.fmt(q.value)}${q.unit ? ' ' + q.unit : ''}. ${q.why}` })]);
       };
       check.addEventListener('click', go);
-      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+      // preventDefault: иначе тот же Enter нажмёт кнопку «Дальше», на которую перейдёт фокус.
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
       card.append(h('div', { class: 'q-num' }, input, q.unit ? h('span', { class: 'q-unit' }, q.unit) : null, check));
       card.append(feedback);
       return card;
@@ -798,6 +889,16 @@
   const App = g.App;
   const SIZE = 10;
 
+  // Разбор ошибок: вопрос и верный ответ с объяснением. wrong: [{ q }].
+  App.errorList = function (wrong) {
+    const { h } = App.ui;
+    return h('ol', { class: 'quiz-review' }, wrong.map(({ q }) => h('li', {},
+      h('div', { class: 'q-text', html: q.text }),
+      q.type === 'num'
+        ? h('div', { class: 'q-why why-right' }, h('span', { html: `Ответ: ${g.F.fmt(q.value)} ${q.unit || ''}. ${q.why}` }))
+        : q.options.filter((o) => o.ok).map((o) => h('div', { class: 'q-why why-right' }, h('span', { class: 'q-why-opt', html: o.t }), h('span', { html: o.why }))))));
+  };
+
   App.renderQuiz = function (topicId, bank, root) {
     const { h, shuffle, question } = App.ui;
     const P = g.Progress;
@@ -866,19 +967,11 @@
               : grade <= 2
                 ? 'За оценку 2 очков нет. Разбери ошибки ниже и пройди тест снова: вопросы будут другие.'
                 : 'Очки за этот тест уже были начислены раньше: засчитывается лучший результат.'),
-            h('p', { class: 'quiz-best' }, bestLine()))));
+            h('p', { class: 'quiz-best' }, bestLine()),
+            pct >= P.PASS_PCT ? h('p', {}, 'Тема попала в ', h('a', { href: 'povtor.html' }, 'повторение'), ': оно напомнит о ней, когда она начнёт забываться.') : null)));
         if (wrong.length) {
           root.append(h('h3', {}, 'Разбор ошибок'));
-          const list = h('ol', { class: 'quiz-review' });
-          wrong.forEach(({ q }) => {
-            const right = (q.options || []).filter((o) => o.ok);
-            list.append(h('li', {},
-              h('div', { class: 'q-text', html: q.text }),
-              q.type === 'num'
-                ? h('div', { class: 'q-why why-right', html: `Ответ: ${g.F.fmt(q.value)} ${q.unit || ''}. ${q.why}` })
-                : right.map((o) => h('div', { class: 'q-why why-right' }, h('span', { class: 'q-why-opt', html: o.t }), h('span', { html: o.why })))));
-          });
-          root.append(list);
+          root.append(App.errorList(wrong));
         }
         root.append(h('button', { type: 'button', class: 'btn', onclick: run }, 'Пройти ещё раз с другими вопросами'));
         root.scrollIntoView({ behavior: App.ui.prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
@@ -904,15 +997,31 @@
   function loadNote(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
   function saveNote(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* не важно */ } }
 
+  // Поле для ответа своими словами: текст сразу сохраняется в этом браузере.
+  App.noteField = function ({ topicId, id, labelledBy, placeholder }) {
+    const area = App.ui.h('textarea', { rows: '4', placeholder: placeholder || 'Напиши ответ своими словами. Он сохранится только у тебя в браузере.',
+      'aria-labelledby': labelledBy || null, 'aria-label': labelledBy ? null : 'Твой ответ' });
+    area.value = loadNote(noteKey(topicId, id));
+    area.addEventListener('input', () => saveNote(noteKey(topicId, id), area.value));
+    return area;
+  };
+
+  // Список мыслей с галочками. onChange получает, сколько отмечено.
+  App.pointList = function (points, onChange) {
+    const { h } = App.ui;
+    const boxes = points.map(() => h('input', { type: 'checkbox' }));
+    const list = h('ul', { class: 'sc-points' }, points.map((p, i) => h('li', {}, h('label', {}, boxes[i], h('span', { html: p })))));
+    const count = () => boxes.filter((b) => b.checked).length;
+    boxes.forEach((b) => b.addEventListener('change', () => onChange(count())));
+    return { list, count };
+  };
+
   // Поле «твой ответ» + сравнение с образцом. Используется в качественных задачах и «Объясни сам».
   App.selfCheck = function ({ topicId, id, model, points, onAccept, acceptLabel, labelledBy }) {
     const { h } = App.ui;
     const box = h('div', { class: 'selfcheck' });
     // Поле подписано заголовком своей задачи, чтобы диктор не читал везде одинаковое «Твой ответ».
-    const area = h('textarea', { rows: '4', placeholder: 'Напиши ответ своими словами. Он сохранится только у тебя в браузере.',
-      'aria-labelledby': labelledBy || null, 'aria-label': labelledBy ? null : 'Твой ответ' });
-    area.value = loadNote(noteKey(topicId, id));
-    area.addEventListener('input', () => saveNote(noteKey(topicId, id), area.value));
+    const area = App.noteField({ topicId, id, labelledBy });
     const reveal = h('button', { type: 'button', class: 'btn' }, 'Сравнить с образцом');
     const out = h('div', { class: 'sc-model', hidden: true });
     reveal.addEventListener('click', () => {
@@ -922,21 +1031,15 @@
       const title = h('h4', { tabindex: '-1' }, 'Образцовый ответ');
       out.append(title, h('div', { html: model }));
       out.append(h('p', { class: 'sc-points-title' }, 'Отметь, что из этого есть в твоём ответе:'));
-      const list = h('ul', { class: 'sc-points' });
-      const boxes = points.map((p) => {
-        const cb = h('input', { type: 'checkbox' });
-        list.append(h('li', {}, h('label', {}, cb, h('span', { html: p }))));
-        return cb;
-      });
       const accept = h('button', { type: 'button', class: 'btn-primary', disabled: true }, acceptLabel || 'Засчитать');
       const msg = h('p', { class: 'sc-msg', role: 'status' });
-      const sync = () => {
-        const n = boxes.filter((b) => b.checked).length;
-        accept.disabled = n < Math.ceil(points.length * 0.75);
-        msg.textContent = accept.disabled ? `Чтобы засчитать, нужно хотя бы ${Math.ceil(points.length * 0.75)} из ${points.length} мыслей. Допиши ответ и отметь снова.` : '';
+      const need = Math.ceil(points.length * 0.75);
+      const sync = (n) => {
+        accept.disabled = n < need;
+        msg.textContent = accept.disabled ? `Чтобы засчитать, нужно хотя бы ${need} из ${points.length} мыслей. Допиши ответ и отметь снова.` : '';
       };
-      boxes.forEach((b) => b.addEventListener('change', sync));
-      sync();
+      const { list } = App.pointList(points, sync);
+      sync(0);
       accept.addEventListener('click', () => { onAccept(); accept.disabled = true; accept.textContent = 'Засчитано'; msg.textContent = ''; });
       out.append(list, msg, accept);
       title.focus();   // кнопка «Сравнить» спряталась — фокус переходит к образцу
@@ -979,13 +1082,88 @@
     card.classList.add('is-solved');
   }
 
+  const pick = (x, params) => (typeof x === 'function' ? x(params) : x);
+
+  // Условие, «Дано / Найти» и поля ответа расчётной задачи.
+  function statement(p, params, r, prefix) {
+    const { h, tx } = App.ui;
+    const list = (x) => h('ul', {}, (pick(x, params) || []).map((t) => h('li', { html: tx(t) })));
+    const inputs = r.answers.map((a, k) => {
+      const id = `in-${prefix}${p.id}-${k}`;
+      const inp = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', id });
+      return { a, inp, row: h('div', { class: 'ans-row' }, h('label', { for: id, html: tx(a.label || 'Ответ') }), inp, h('span', { class: 'ans-unit' }, a.unit || '')) };
+    });
+    const nodes = [
+      h('div', { class: 'prob-text', html: tx(pick(p.text, params)) }),
+      p.figure ? h('div', { class: 'prob-fig', html: tx(pick(p.figure, params)) }) : null,
+      h('div', { class: 'given-find' },
+        h('div', { class: 'gf-given' }, h('h4', {}, 'Дано'), list(p.given)),
+        h('div', { class: 'gf-find' }, h('h4', {}, 'Найти'), list(p.find))),
+      h('div', { class: 'answers' }, inputs.map((x) => x.row)),
+    ].filter(Boolean);
+    return { nodes, inputs };
+  }
+
+  // Сверка полей с ответом: номера пустых и неверных полей (с единицы).
+  function verify(p, inputs) {
+    const empty = [];
+    const wrong = [];
+    inputs.forEach(({ a, inp }, k) => {
+      const v = g.F.parseAnswer(inp.value);
+      const ok = isFinite(v) && g.F.close(v, a.value, a.tol || p.tol || 0.02);
+      inp.classList.toggle('ok', ok);
+      inp.classList.toggle('bad', isFinite(v) && !ok);
+      if (ok) inp.removeAttribute('aria-invalid'); else { inp.setAttribute('aria-invalid', 'true'); (isFinite(v) ? wrong : empty).push(k + 1); }
+    });
+    return { empty, wrong, ok: !empty.length && !wrong.length };
+  }
+
+  // Шаги решения и проверка ответа. Возвращает заголовок, чтобы перевести на него фокус.
+  function fillSolution(sol, title, r) {
+    const { h, tx } = App.ui;
+    const head = h('h4', { tabindex: '-1' }, title);
+    sol.hidden = false;
+    sol.innerHTML = '';
+    sol.append(head, h('ol', { class: 'steps' }, (r.steps || []).map((s) => h('li', { html: tx(s) }))));
+    if (r.checks && r.checks.length) sol.append(h('h4', {}, 'Проверка ответа'), h('ul', { class: 'answer-checks' }, r.checks.map((s) => h('li', { html: tx(s) }))));
+    return head;
+  }
+
+  // Задача на экзамене: новые числа, без подсказок и названия темы, проверка одна.
+  // submit() возвращает true или false; null — поле пустое или число не разобрать, попытка не потрачена.
+  // Второй раз с тем же пустым полем считается отказом от ответа.
+  App.examProblem = function (p, prefix) {
+    const { h } = App.ui;
+    const params = g.F.params(p, true);
+    const r = p.solve(params);
+    const { nodes, inputs } = statement(p, params, r, prefix);
+    const sol = h('div', { class: 'solution', hidden: true });
+    const msg = h('p', { class: 'prob-msg', role: 'status' });
+    const el = h('div', { class: 'prob-body' }, nodes, msg, sol);
+    let warned = false;
+    const submit = () => {
+      const res = verify(p, inputs);
+      if (res.empty.length && !warned) {
+        warned = true;
+        inputs.forEach(({ inp }) => { inp.classList.remove('ok', 'bad'); });   // верность остальных полей пока не выдаём
+        msg.textContent = 'В задаче нет числа. Впиши одно, например 9,8 или 1,6·10^-19. Не знаешь ответа, нажми кнопку ещё раз.';
+        inputs[res.empty[0] - 1].inp.focus();
+        return null;
+      }
+      msg.textContent = '';
+      inputs.forEach(({ inp }) => { inp.disabled = true; });
+      fillSolution(sol, res.ok ? 'Верно. Решение для сверки' : 'Не сошлось. Разбери решение', r);
+      return res.ok;
+    };
+    return { el, submit };
+  };
+
   function calcCard(topicId, p, i) {
     const { h, tx } = App.ui;
     const card = h('article', { class: `prob prob-${p.kind}`, id: `p-${p.id}` });
     card.append(header(p, i, topicId));
     const body = h('div', { class: 'prob-body' });
     card.append(body);
-    const pick = (x, params) => (typeof x === 'function' ? x(params) : x);
 
     function render(params) {
       let hints = 0;
@@ -993,20 +1171,9 @@
       let solved = false;
       const r = p.solve(params);
       body.innerHTML = '';
-      body.append(h('div', { class: 'prob-text', html: tx(pick(p.text, params)) }));
-      if (p.figure) body.append(h('div', { class: 'prob-fig', html: tx(pick(p.figure, params)) }));
-      const given = h('ul', {}, (pick(p.given, params) || []).map((x) => h('li', { html: tx(x) })));
-      const find = h('ul', {}, (pick(p.find, params) || []).map((x) => h('li', { html: tx(x) })));
-      body.append(h('div', { class: 'given-find' },
-        h('div', { class: 'gf-given' }, h('h4', {}, 'Дано'), given),
-        h('div', { class: 'gf-find' }, h('h4', {}, 'Найти'), find)));
-
-      const inputs = r.answers.map((a, k) => {
-        const inp = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', id: `in-${p.id}-${k}` });
-        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') check(); });
-        return { a, inp, row: h('div', { class: 'ans-row' }, h('label', { for: `in-${p.id}-${k}`, html: tx(a.label || 'Ответ') }), inp, h('span', { class: 'ans-unit' }, a.unit || '')) };
-      });
-      body.append(h('div', { class: 'answers' }, inputs.map((x) => x.row)));
+      const { nodes, inputs } = statement(p, params, r, '');
+      body.append(...nodes);
+      inputs.forEach(({ inp }) => inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); check(); } }));
 
       const msg = h('p', { class: 'prob-msg', role: 'status', 'aria-live': 'polite' });
       const hintBox = h('ol', { class: 'hints', 'aria-live': 'polite' });
@@ -1016,36 +1183,16 @@
       const bShow = h('button', { type: 'button', class: 'btn btn-quiet' }, 'Показать решение');
       const bNew = h('button', { type: 'button', class: 'btn btn-quiet' }, 'Новые числа');
 
-      function showSolution(title) {
-        sol.hidden = false;
-        sol.innerHTML = '';
-        const head = h('h4', { tabindex: '-1' }, title);
-        sol.append(head);
-        sol.append(h('ol', { class: 'steps' }, (r.steps || []).map((s) => h('li', { html: tx(s) }))));
-        if (r.checks && r.checks.length) {
-          sol.append(h('h4', {}, 'Проверка ответа'));
-          sol.append(h('ul', { class: 'answer-checks' }, r.checks.map((s) => h('li', { html: tx(s) }))));
-        }
-        head.focus();   // кнопка, на которой был фокус, спряталась — переходим к решению
-      }
+      // Кнопка, на которой был фокус, прячется, поэтому переходим к решению.
+      const showSolution = (title) => fillSolution(sol, title, r).focus();
 
       function check() {
         if (solved) return;
-        let allOk = true;
-        const empty = [];
-        const wrong = [];
-        inputs.forEach(({ a, inp }, k) => {
-          const v = g.F.parseAnswer(inp.value);
-          if (!isFinite(v)) { empty.push(k + 1); allOk = false; inp.classList.remove('ok', 'bad'); inp.setAttribute('aria-invalid', 'true'); return; }
-          const ok = g.F.close(v, a.value, a.tol || p.tol || 0.02);
-          inp.classList.toggle('ok', ok);
-          inp.classList.toggle('bad', !ok);
-          if (ok) inp.removeAttribute('aria-invalid'); else { inp.setAttribute('aria-invalid', 'true'); wrong.push(k + 1); allOk = false; }
-        });
+        const { empty, wrong, ok } = verify(p, inputs);
         // Если полей несколько, говорим, в каком именно беда (по порядку сверху).
         const which = (list) => (inputs.length > 1 ? ` (${list.length > 1 ? 'поля' : 'поле'} ${list.join(', ')})` : '');
         if (empty.length) { msg.textContent = `Впиши одно число${which(empty)}. Можно с запятой и степенью: 9,8 или 1,6·10^-19, после числа — единицы.`; return; }
-        if (!allOk) {
+        if (!ok) {
           msg.textContent = hints < p.hints.length
             ? `Пока не сходится${which(wrong)}. Проверь единицы и знаки, а если застрял, возьми подсказку.`
             : `Пока не сходится${which(wrong)}. Подсказки кончились: сверься с решением.`;
@@ -1117,6 +1264,807 @@
       }));
       root.append(card);
     });
+  };
+})(window);
+
+/* train.js */
+// Общее для билетов, повторения и итоговых: загрузка тем, серия вопросов, часы.
+(function (g) {
+  'use strict';
+  const App = g.App;
+
+  // Банк вопросов и задач темы. Подключаем файлом <script>, а не fetch: так работает и без сервера, двойным щелчком.
+  const cache = {};
+  App.loadTopicData = function (id) {
+    if (cache[id]) return cache[id];
+    const meta = g.Progress.courseTopic(id);
+    cache[id] = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = `assets/data/${id}.js${meta && meta.v ? `?v=${meta.v}` : ''}`;
+      s.onload = () => {
+        const data = g.TOPIC;
+        g.TOPIC = undefined;
+        s.remove();
+        if (data && data.id === id) resolve(data); else reject(new Error(id));
+      };
+      s.onerror = () => { s.remove(); reject(new Error(id)); };
+      document.head.append(s);
+    });
+    cache[id].catch(() => { delete cache[id]; });   // не вышло — в следующий раз пробуем заново
+    return cache[id];
+  };
+
+  // Пока темы грузятся, показываем строку; нет связи — кнопку «Попробовать ещё раз».
+  // Ученик мог уйти на другой экран, пока темы грузились: тогда ответ уже не нужен.
+  let request = 0;
+  App.dropTopics = () => { request++; };
+
+  App.withTopics = async function (ids, root, use) {
+    const { h } = App.ui;
+    const mine = ++request;
+    root.replaceChildren(h('p', { class: 'tr-wait', role: 'status' }, 'Достаю вопросы…'));
+    let data;
+    try {
+      data = await Promise.all(ids.map(App.loadTopicData));
+    } catch (e) {
+      if (mine !== request) return;
+      const again = h('button', { type: 'button', class: 'btn', onclick: () => App.withTopics(ids, root, use) }, 'Попробовать ещё раз');
+      root.replaceChildren(h('p', { role: 'alert' }, 'Вопросы не загрузились: похоже, нет интернета. Чтобы сайт работал без связи, скачай курс на странице «Курс», раздел «Без интернета».'), again);
+      again.focus();
+      return;
+    }
+    if (mine !== request) return;
+    use(Object.fromEntries(data.map((d) => [d.id, d])));
+  };
+
+  App.calcProblems = (data) => data.problems.filter((p) => typeof p.solve === 'function');
+
+  // Серия вопросов и задач по одному. items: { topic, q } или { topic, p }.
+  // onAnswer(item, ok) — после каждого, onDone(results) — в конце.
+  App.runSeries = function (root, items, { onAnswer, onDone }) {
+    const { h, question } = App.ui;
+    const results = [];
+    let i = 0;
+
+    function show() {
+      const item = items[i];
+      const label = `${item.p ? 'Задача' : 'Вопрос'}, ${i + 1} из ${items.length}`;
+      const bar = h('div', { class: 'quiz-progress', role: 'progressbar', 'aria-label': 'Пройдено', 'aria-valuemin': '0', 'aria-valuemax': String(items.length), 'aria-valuenow': String(i) },
+        h('span', { style: `width:${(i / items.length) * 100}%` }));
+      const next = h('button', { type: 'button', class: 'btn-primary tr-next', hidden: true }, i + 1 < items.length ? 'Дальше' : 'Узнать результат');
+      const answered = (ok) => {
+        results.push({ item, ok });
+        if (onAnswer) onAnswer(item, ok);
+        next.hidden = false;
+      };
+      next.addEventListener('click', () => { i++; if (i < items.length) show(); else onDone(results); });
+
+      let card;
+      if (item.p) {
+        const ex = App.examProblem(item.p, `s${i}-`);
+        const send = h('button', { type: 'button', class: 'btn-primary' }, 'Ответить');
+        send.addEventListener('click', () => { const ok = ex.submit(); if (ok === null) return; send.hidden = true; answered(ok); ex.el.querySelector('.solution h4').focus(); });
+        card = h('div', { class: 'prob' }, h('p', { class: 'q-label' }, label), ex.el, send);
+      } else {
+        card = question(item.q, { label, onAnswer: (ok) => { answered(ok); next.focus(); } });
+      }
+      root.replaceChildren(bar, card, next);
+      const top = root.getBoundingClientRect().top;
+      if (top < 0) g.scrollBy(0, top - 80);   // длинный разбор прокрутил страницу вниз
+      const first = card.querySelector('button, input');
+      if (first) first.focus({ preventScroll: true });
+    }
+
+    show();
+  };
+
+  // Печать с оценкой и строками рядом. Заголовок получает фокус.
+  App.showGrade = function (root, grade, title, ...lines) {
+    const { h } = App.ui;
+    const head = h('h2', { class: 'qr-score', tabindex: '-1' }, title);
+    root.replaceChildren(h('div', { class: 'quiz-result' },
+      h('div', { class: `stamp stamp-${grade}`, 'aria-hidden': 'true' }, String(grade)),
+      h('div', {}, head, lines.map((x) => (x ? h('p', {}, x) : null)))));
+    const top = root.getBoundingClientRect().top;
+    if (top < 0) g.scrollBy(0, top - 80);
+    head.focus({ preventScroll: true });
+  };
+
+  // Часы на ответ. Ничего не запрещают, только показывают время; их можно спрятать.
+  const HIDE_KEY = 'fizika.timer.hidden';
+  App.timer = function (minutes) {
+    const { h } = App.ui;
+    const read = () => { try { return localStorage.getItem(HIDE_KEY) === '1'; } catch (e) { return false; } };
+    let hidden = read();
+    const end = Date.now() + minutes * 6e4;
+    const digits = h('span', { class: 'tm-digits' });
+    const said = h('span', { class: 'sr-only', role: 'status' });
+    const toggle = h('button', { type: 'button', class: 'linkish' });
+    const el = h('div', { class: 'tr-timer' }, digits, toggle, said);
+    let over = false;
+    const tick = () => {
+      const left = Math.round((end - Date.now()) / 1000);
+      const s = Math.abs(left);
+      digits.textContent = `${left < 0 ? 'сверх времени ' : ''}${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      el.classList.toggle('is-over', left < 0);
+      if (left < 0 && !over) { over = true; if (!hidden) said.textContent = 'Время вышло, но ответ можно закончить.'; }
+    };
+    const sync = () => { digits.hidden = hidden; toggle.textContent = hidden ? 'Показать время' : 'Скрыть время'; };
+    toggle.addEventListener('click', () => { hidden = !hidden; try { localStorage.setItem(HIDE_KEY, hidden ? '1' : '0'); } catch (e) { /* не важно */ } sync(); });
+    tick();
+    sync();
+    const id = setInterval(tick, 500);
+    return { el, stop: () => clearInterval(id) };
+  };
+
+  // «через 3 дня», «завтра» и т. п.
+  App.plural = (n, one, few, many) => {
+    const a = n % 10, b = n % 100;
+    return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many;
+  };
+  App.inDays = (n) => (n <= 0 ? 'сегодня' : n === 1 ? 'завтра' : `через ${n} ${App.plural(n, 'день', 'дня', 'дней')}`);
+})(window);
+
+/* tickets.js */
+// Билеты: вопросы кафедры, ответ своими словами, сверка с планом ответа.
+(function (g) {
+  'use strict';
+  const App = g.App;
+
+  const QUESTION_MIN = 10;   // минут на один вопрос
+  const TICKET_MIN = 40;     // на билет целиком
+  const SCOPE_KEY = 'fizika.exam.scope';
+  const WEIGHT = { new: 4, weak: 3, know: 1 };   // что чаще попадается при случайном выборе
+  const STATE = { new: 'не отвечал', weak: 'слабо', know: 'знаю' };
+
+  App.initTickets = function () {
+    const { $, h, tx } = App.ui;
+    const P = g.Progress;
+    const root = $('[data-tickets]');
+    const head = $('[data-head]');
+    const groups = g.EXAM;
+    const all = groups.flatMap((gr, gi) => gr.list.map((t) => Object.assign({ gi, group: gr.title }, t)));
+    const recent = [];
+    let clock = null;
+
+    // ---------- какие разделы спрашивать (первый семестр сдаёт не весь список) ----------
+
+    let scope = new Set();
+    try { scope = new Set((JSON.parse(localStorage.getItem(SCOPE_KEY)) || []).filter((i) => groups[i])); } catch (e) { /* спрашиваем всё */ }
+    const inScope = (t) => !scope.size || scope.has(t.gi);
+
+    function draw(pool) {
+      const fresh = pool.filter((t) => !recent.includes(t.n));
+      const from = fresh.length ? fresh : pool;
+      const weights = from.map((t) => WEIGHT[P.ticketState(t.n)]);
+      let x = Math.random() * weights.reduce((a, b) => a + b, 0);
+      const i = weights.findIndex((w) => (x -= w) < 0);
+      const t = from[i < 0 ? from.length - 1 : i];
+      recent.push(t.n);
+      if (recent.length > 6) recent.shift();
+      return t;
+    }
+
+    // ---------- список ----------
+
+    function counts(list) {
+      const c = { know: 0, weak: 0, new: 0 };
+      list.forEach((t) => { c[P.ticketState(t.n)]++; });
+      return c;
+    }
+
+    function home() {
+      head.hidden = false;
+      const c = counts(all);
+      const stat = (n, label) => h('div', { class: 'stat' }, h('span', { class: 'stat-num' }, String(n)), h('span', { class: 'stat-label' }, label));
+      const chips = groups.map((gr, i) => {
+        const b = h('button', { type: 'button', class: 'chip', 'aria-pressed': String(scope.has(i)) }, gr.title);
+        b.addEventListener('click', () => {
+          if (scope.has(i)) scope.delete(i); else scope.add(i);
+          b.setAttribute('aria-pressed', String(scope.has(i)));
+          try { localStorage.setItem(SCOPE_KEY, JSON.stringify([...scope])); } catch (e) { /* не важно */ }
+          said();
+        });
+        return b;
+      });
+      const note = h('p', { class: 'tr-note', role: 'status' });
+      const said = () => {
+        const n = all.filter(inScope).length;
+        note.textContent = scope.size ? `Спрошу из выбранного: ${n} ${App.plural(n, 'вопрос', 'вопроса', 'вопросов')}.` : 'Ничего не выбрано, поэтому спрошу из всего списка.';
+      };
+      said();
+
+      root.replaceChildren(
+        h('section', { class: 'dash-stats tr-stats', 'aria-label': 'Как идёт подготовка' }, stat(c.know, 'знаю'), stat(c.weak, 'слабо'), stat(c.new, 'не отвечал')),
+        h('section', { class: 'tr-start' },
+          h('h2', {}, 'Начать'),
+          h('p', { id: 'scope-title' }, 'Отметь разделы, которые будут на экзамене:'),
+          h('div', { class: 'chips', role: 'group', 'aria-labelledby': 'scope-title' }, chips),
+          note,
+          h('div', { class: 'tr-actions' },
+            h('button', { type: 'button', class: 'btn-primary', onclick: () => go(`v${draw(all.filter(inScope)).n}`) }, 'Случайный вопрос'),
+            h('button', { type: 'button', class: 'btn', onclick: () => go('bilet') }, 'Целый билет')),
+          h('p', { class: 'tr-note' }, `В билете два вопроса и задача, на всё ${TICKET_MIN} минут. Это обычный вид билета. Если на твоей кафедре по-другому, тренируйся отдельными вопросами.`)),
+        h('section', { class: 'tr-list' }, h('h2', {}, 'Все вопросы'),
+          groups.map((gr, i) => {
+            const list = all.filter((t) => t.gi === i);
+            return h('details', { class: 'tk-group' },
+              h('summary', {}, h('span', { class: 'tk-title' }, gr.title),
+                h('span', { class: 'tk-dots', 'aria-hidden': 'true' }, list.map((t) => h('i', { class: `is-${P.ticketState(t.n)}` }))),
+                h('span', { class: 'tk-count' }, `знаю ${counts(list).know} из ${list.length}`)),
+              h('ol', { class: 'tk-questions' }, list.map((t) => h('li', { value: String(t.n) },
+                h('a', { href: `#v${t.n}` }, t.q), ' ',
+                h('span', { class: `tk-state is-${P.ticketState(t.n)}` }, STATE[P.ticketState(t.n)])))));
+          })));
+    }
+
+    // ---------- один вопрос ----------
+
+    // Поле для ответа и план, который открывается после него.
+    function answerCard(t, tag) {
+      const id = `tk-${t.n}`;
+      const plan = h('div', { class: 'sc-model', hidden: true });
+      const el = h('article', { class: 'explain-card' },
+        h('p', { class: 'q-label' }, `Вопрос ${t.n}, ${t.group.toLowerCase()}`),
+        h(tag, { id, class: 'tk-q' }, t.q),
+        App.noteField({ topicId: 'exam', id: String(t.n), labelledBy: id, placeholder: 'План ответа и формулы своими словами. Можно ответить вслух и ничего не писать.' }),
+        plan);
+      let count = () => 0;
+      const reveal = (onChange) => {
+        const points = App.pointList(t.points.map(tx), onChange);
+        count = points.count;
+        const title = h('h3', { tabindex: '-1' }, 'План хорошего ответа');
+        plan.replaceChildren(title,
+          h('p', { class: 'sc-points-title' }, 'Отметь мысли, которые у тебя были. Честно: на экзамене подсказать будет некому.'),
+          points.list,
+          h('p', { class: 'tk-links' }, 'Подробно в курсе: ', t.links.map(([topic, chunk, name], i) => [i ? ', ' : '', h('a', { href: `t-${topic}.html#${chunk}` }, name)]).flat(), '.'));
+        plan.hidden = false;
+        return title;
+      };
+      return { t, el, reveal, share: () => Math.round((count() / t.points.length) * 100), count: () => count() };
+    }
+
+    const need = (t) => Math.ceil(t.points.length * (P.PASS_PCT / 100));
+
+    function bar(minutes) {
+      clock = App.timer(minutes);
+      return h('div', { class: 'tr-bar' }, h('a', { href: '#spisok' }, 'К списку вопросов'), clock.el);
+    }
+
+    function single(t) {
+      const card = answerCard(t, 'h1');
+      const compare = h('button', { type: 'button', class: 'btn-primary' }, 'Сравнить с планом');
+      const save = h('button', { type: 'button', class: 'btn-primary', hidden: true }, 'Записать результат');
+      const msg = h('p', { class: 'sc-msg', role: 'status' });
+      const after = h('div', { class: 'tr-actions', hidden: true },
+        h('button', { type: 'button', class: 'btn-primary', onclick: () => go(`v${draw(all.filter((x) => inScope(x) && x.n !== t.n)).n}`) }, 'Следующий вопрос'),
+        h('a', { class: 'btn', href: '#spisok' }, 'К списку'));
+      const progress = (n) => { msg.textContent = `Отмечено ${n} из ${t.points.length}. Чтобы вопрос перешёл в «знаю», нужно ${need(t)}.`; };
+      compare.addEventListener('click', () => { compare.hidden = true; save.hidden = false; clock.stop(); progress(0); card.reveal(progress).focus(); });
+      save.addEventListener('click', () => {
+        const share = card.share();
+        P.ticketAnswered(t.n, share);
+        card.el.querySelectorAll('.sc-points input').forEach((x) => { x.disabled = true; });
+        msg.textContent = share >= P.PASS_PCT
+          ? 'Записано в «знаю». Вопрос ещё попадётся, но реже.'
+          : 'Записано в «слабо». Перечитай разделы по ссылкам выше, вопрос скоро попадётся снова.';
+        save.hidden = true;
+        after.hidden = false;
+        after.firstChild.focus();
+      });
+      root.replaceChildren(bar(QUESTION_MIN), card.el, compare, msg, save, after);
+    }
+
+    // ---------- целый билет ----------
+
+    function ticket() {
+      const pool = all.filter(inScope);
+      const a = draw(pool);
+      const other = pool.filter((t) => t.gi !== a.gi);
+      const b = draw(other.length ? other : pool.filter((t) => t.n !== a.n));
+      // Задача по теме, о которой в этом билете ещё не спросили.
+      const used = new Set([a, b].flatMap((t) => t.links.map((l) => l[0])));
+      const topics = [...new Set(pool.flatMap((t) => t.links.map((l) => l[0])))];
+      const free = topics.filter((id) => !used.has(id));
+      const topic = App.ui.shuffle(free.length ? free : topics)[0];
+
+      App.withTopics([topic], root, (data) => {
+        const calc = App.calcProblems(data[topic]);
+        const easy = calc.filter((p) => (p.level || 1) <= 2);
+        const ex = App.examProblem(App.ui.shuffle(easy.length ? easy : calc)[0], 'tk-');
+        const cards = [answerCard(a, 'h2'), answerCard(b, 'h2')];
+        const send = h('button', { type: 'button', class: 'btn-primary' }, 'Сдать билет');
+        const total = h('button', { type: 'button', class: 'btn-primary', hidden: true }, 'Узнать оценку');
+        const msg = h('p', { class: 'sc-msg', role: 'status' });
+        const result = h('div', {});
+        let solved = false;
+
+        send.addEventListener('click', () => {
+          const ok = ex.submit();
+          if (ok === null) return;
+          solved = ok;
+          clock.stop();
+          const titles = cards.map((c) => c.reveal(() => {}));
+          send.hidden = true;
+          total.hidden = false;
+          msg.textContent = 'Сверь оба ответа с планом, отметь свои мысли и узнай оценку.';
+          titles[0].focus();
+          titles[0].scrollIntoView({ block: 'center' });
+        });
+        total.addEventListener('click', () => {
+          cards.forEach((c) => { P.ticketAnswered(c.t.n, c.share()); c.el.querySelectorAll('input').forEach((x) => { x.disabled = true; }); });
+          const pct = Math.round((cards[0].share() + cards[1].share() + (solved ? 100 : 0)) / 3);
+          const grade = P.grade(pct);
+          total.hidden = true;
+          msg.textContent = '';
+          App.showGrade(result, grade, `За этот билет ${grade}`,
+            ...cards.map((c) => `Вопрос ${c.t.n}: ${c.count()} из ${c.t.points.length} мыслей.`),
+            solved ? 'Задача решена.' : h('span', {}, 'Задача не сошлась. Она из темы ', h('a', { href: `t-${topic}.html#problems` }, `«${data[topic].title || P.courseTopic(topic).title}»`), '.'));
+          result.append(h('div', { class: 'tr-actions' },
+            h('button', { type: 'button', class: 'btn-primary', onclick: () => { g.scrollTo(0, 0); route(); } }, 'Ещё билет'),
+            h('a', { class: 'btn', href: '#spisok' }, 'К списку')));
+        });
+
+        root.replaceChildren(bar(TICKET_MIN), h('h1', { class: 'tr-h1' }, 'Билет'), cards[0].el, cards[1].el,
+          h('article', { class: 'prob' }, h('h2', { class: 'tk-q' }, 'Задача'), ex.el), send, msg, total, result);
+      });
+    }
+
+    // ---------- адреса: #v12 — вопрос, #bilet — билет, остальное — список ----------
+
+    function go(hash) { if (location.hash === `#${hash}`) route(); else location.hash = hash; }
+
+    function route() {
+      App.dropTopics();
+      if (clock) { clock.stop(); clock = null; }
+      const m = location.hash.match(/^#v(\d+)$/);
+      const t = m && all.find((x) => x.n === Number(m[1]));
+      const isTicket = location.hash === '#bilet';
+      head.hidden = !!t || isTicket;
+      if (t) single(t); else if (isTicket) ticket(); else home();
+      if (t || isTicket) g.scrollTo(0, 0);
+    }
+    // «Перейти к содержанию» меняет адрес на #main, а здесь адрес решает, что открыто: переводим фокус без него.
+    $('.skip').addEventListener('click', (e) => { e.preventDefault(); const m = $('#main'); m.tabIndex = -1; m.focus(); });
+    g.addEventListener('hashchange', route);
+    route();
+  };
+})(window);
+
+/* review.js */
+// Повторение (через 1, 3, 7 и 21 день после теста) и итоговые по разделам.
+(function (g) {
+  'use strict';
+  const App = g.App;
+
+  // ---------- повторение ----------
+
+  const PER_TOPIC = 4;
+  const PER_SESSION = 5;
+
+  App.initReview = function () {
+    const { $, h, shuffle } = App.ui;
+    const P = g.Progress;
+    const root = $('[data-review]');
+    const title = (id) => P.courseTopic(id).title;
+    const dots = (step) => h('span', { class: 'rv-dots', role: 'img', 'aria-label': `Пройдено повторений: ${step} из ${P.REVIEW_DAYS.length}` },
+      P.REVIEW_DAYS.map((_, i) => h('i', { class: i < step ? 'on' : '' })));
+    const row = (r, when) => h('li', {}, h('a', { href: `t-${r.id}.html` }, title(r.id)), dots(r.step), h('span', { class: 'rv-when' }, when));
+
+    function home() {
+      const list = P.reviewList();
+      const due = list.filter((r) => !r.done && r.days <= 0);
+      const later = list.filter((r) => !r.done && r.days > 0);
+      const done = list.filter((r) => r.done);
+      if (!list.length) {
+        root.replaceChildren(h('div', { class: 'tr-start' }, h('h2', {}, 'Пока повторять нечего'),
+          h('p', {}, 'Тема появится здесь на следующий день после того, как ты сдашь тест по ней на 4 или 5.'),
+          h('a', { class: 'btn-primary', href: 'kurs.html#course' }, 'Выбрать тему')));
+        return;
+      }
+      const batch = due.slice(0, PER_SESSION);
+      const n = batch.length * PER_TOPIC;
+      root.replaceChildren(...[
+        h('section', { class: 'tr-start' },
+          h('h2', {}, due.length ? `Сегодня ${due.length} ${App.plural(due.length, 'тема', 'темы', 'тем')}` : 'На сегодня всё'),
+          due.length
+            ? h('p', {}, `${n} ${App.plural(n, 'вопрос', 'вопроса', 'вопросов')} вперемешку, минут на ${Math.max(3, Math.round(n * 0.7))}.${due.length > PER_SESSION ? ` За один раз не больше ${PER_SESSION} тем, остальные следом.` : ''}`)
+            : h('p', {}, `Следующее повторение ${later.length ? App.inDays(later[0].days) : 'не запланировано: все темы закреплены'}.`),
+          due.length ? h('button', { type: 'button', class: 'btn-primary', onclick: () => run(batch.map((r) => r.id)) }, 'Повторить') : null),
+        due.length ? h('section', {}, h('h2', {}, 'Пора повторить'), h('ul', { class: 'rv-list' }, due.map((r) => row(r, r.days < 0 ? `ждёт ${-r.days} ${App.plural(-r.days, 'день', 'дня', 'дней')}` : 'сегодня')))) : null,
+        later.length ? h('section', {}, h('h2', {}, 'Дальше по плану'), h('ul', { class: 'rv-list' }, later.map((r) => row(r, App.inDays(r.days))))) : null,
+        done.length ? h('section', {}, h('h2', {}, 'Закреплены'), h('ul', { class: 'rv-list' }, done.map((r) => row(r, 'четыре повторения пройдены')))) : null,
+      ].filter(Boolean));
+    }
+
+    function run(ids) {
+      App.withTopics(ids, root, (data) => {
+        const items = shuffle(ids.flatMap((id) => shuffle(data[id].quiz).slice(0, PER_TOPIC).map((q) => ({ topic: id, q }))));
+        const score = Object.fromEntries(ids.map((id) => [id, { right: 0, seen: 0, plan: null }]));
+        App.runSeries(root, items, {
+          onAnswer: ({ topic }, ok) => {
+            const s = score[topic];
+            s.seen++;
+            if (ok) s.right++;
+            // Тема закончилась — записываем сразу: даже если закрыть страницу, результат не пропадёт.
+            if (s.seen === PER_TOPIC) s.plan = P.reviewed(topic, s.right, PER_TOPIC);
+          },
+          onDone: (results) => {
+            const wrong = results.filter((r) => !r.ok).map((r) => r.item);
+            const head = h('h2', { tabindex: '-1' }, `Вспомнил ${results.length - wrong.length} из ${results.length}`);
+            root.replaceChildren(...[head,
+              h('ul', { class: 'rv-list' }, ids.map((id) => {
+                const s = score[id];
+                return row(s.plan, `${s.right} из ${PER_TOPIC}, ${s.plan.done ? 'тема закреплена' : `снова ${App.inDays(s.plan.days)}`}`);
+              })),
+              wrong.length ? h('h3', {}, 'Разбор ошибок') : null,
+              wrong.length ? App.errorList(wrong) : null,
+              h('div', { class: 'tr-actions' }, h('button', { type: 'button', class: 'btn-primary', onclick: () => { g.scrollTo(0, 0); home(); } }, 'К списку повторений')),
+            ].filter(Boolean));
+            g.scrollTo(0, 0);
+            head.focus({ preventScroll: true });
+          },
+        });
+      });
+    }
+
+    home();
+  };
+
+  // ---------- итоговая по разделу ----------
+
+  const QUESTIONS = 12;
+  const PROBLEMS = 3;
+  const PROBLEM_WEIGHT = 2;   // задача весит как два вопроса
+
+  App.initFinals = function () {
+    const { $, h, shuffle } = App.ui;
+    const P = g.Progress;
+    const root = $('[data-finals]');
+    const section = g.COURSE.sections.find((s) => s.id === new URLSearchParams(location.search).get('s'));
+    const best = (id) => {
+      const f = P.state.finals[id];
+      return f ? `лучшая оценка ${P.grade(f.best)}, ${f.best}%` : 'ещё не пробовал';
+    };
+
+    if (!section) {
+      root.replaceChildren(h('ul', { class: 'rv-list fn-list' }, g.COURSE.sections.map((s) => h('li', {},
+        h('a', { href: `itog.html?s=${s.id}` }, `${s.n}. ${s.title}`), h('span', { class: 'rv-when' }, best(s.id))))));
+      return;
+    }
+
+    $('[data-head] h1').textContent = `Итоговая: ${section.title}`;
+
+    function start() {
+      const st = P.sectionStats(section);
+      root.replaceChildren(h('section', { class: 'tr-start' },
+        h('h2', {}, 'Как всё устроено'),
+        h('p', {}, `${QUESTIONS} вопросов и ${PROBLEMS} задачи из разных тем раздела, вперемешку. Из какой темы вопрос, узнаешь в самом конце: на экзамене тоже придётся самому понять, какой закон применить.`),
+        h('p', {}, 'Подсказок нет, ответ на каждый вопрос один. Задача весит как два вопроса.'),
+        st.mastered < st.total ? h('p', { class: 'tr-note' }, `Освоено тем: ${st.mastered} из ${st.total}. Пробовать можно и сейчас, просто часть вопросов будет незнакомой.`) : null,
+        h('p', { class: 'tr-note' }, `Твой результат: ${best(section.id)}.`),
+        h('div', { class: 'tr-actions' }, h('button', { type: 'button', class: 'btn-primary', onclick: run }, 'Начать'),
+          h('a', { class: 'btn', href: 'itog.html' }, 'Другой раздел'))));
+    }
+
+    function run() {
+      const topics = shuffle(section.topics.filter((t) => t.ready).map((t) => t.id));
+      const forQuestions = Array.from({ length: QUESTIONS }, (_, i) => topics[i % topics.length]);
+      const forProblems = Array.from({ length: PROBLEMS }, (_, i) => topics[topics.length - 1 - (i % topics.length)]);
+      App.withTopics([...new Set([...forQuestions, ...forProblems])], root, (data) => {
+        const bank = {};
+        const take = (id, kind, list) => { const k = `${kind}.${id}`; bank[k] = bank[k] || shuffle(list()); return bank[k].pop(); };
+        const items = shuffle([
+          ...forQuestions.map((id) => ({ topic: id, q: take(id, 'q', () => data[id].quiz) })),
+          ...forProblems.map((id) => ({ topic: id, p: take(id, 'p', () => App.calcProblems(data[id])) })),
+        ].filter((x) => x.q || x.p));
+        App.runSeries(root, items, { onDone: finish });
+      });
+    }
+
+    function finish(results) {
+      const weight = (r) => (r.item.p ? PROBLEM_WEIGHT : 1);
+      const sum = (list) => list.reduce((n, r) => n + weight(r), 0);
+      const pct = Math.round((sum(results.filter((r) => r.ok)) / sum(results)) * 100);
+      const before = P.totalXp();
+      const grade = P.finalResult(section.id, pct);
+      const gained = P.totalXp() - before;
+      const wrong = results.filter((r) => !r.ok);
+      const count = (kind) => { const list = results.filter((r) => r.item[kind]); return `${list.filter((r) => r.ok).length} из ${list.length}`; };
+      App.showGrade(root, grade, `Оценка ${grade}, ${pct}%`, `Вопросы: ${count('q')}. Задачи: ${count('p')}.`, gained > 0 ? `+${gained} очков` : null);
+
+      const weak = [...new Set(wrong.map((r) => r.item.topic))];
+      if (weak.length) {
+        root.append(h('h2', {}, 'Где слабо'), h('ul', { class: 'rv-list' }, weak.map((id) => {
+          const mine = wrong.filter((r) => r.item.topic === id);
+          const q = mine.filter((r) => r.item.q).length;
+          const p = mine.length - q;
+          const what = [q ? `${q} ${App.plural(q, 'вопрос', 'вопроса', 'вопросов')}` : '', p ? `${p} ${App.plural(p, 'задача', 'задачи', 'задач')}` : ''].filter(Boolean).join(' и ');
+          return h('li', {}, h('a', { href: `t-${id}.html${q ? '' : '#problems'}` }, P.courseTopic(id).title), h('span', { class: 'rv-when' }, `мимо: ${what}`));
+        })));
+        const questions = wrong.filter((r) => r.item.q).map((r) => r.item);
+        if (questions.length) root.append(h('details', { class: 'tk-group' }, h('summary', {}, h('span', { class: 'tk-title' }, 'Разбор вопросов')), App.errorList(questions)));
+      } else {
+        root.append(h('p', {}, 'Ни одной ошибки. Раздел ты знаешь.'));
+      }
+      root.append(h('div', { class: 'tr-actions' },
+        h('button', { type: 'button', class: 'btn-primary', onclick: run }, 'Ещё раз, вопросы будут другие'),
+        h('a', { class: 'btn', href: 'itog.html' }, 'Другой раздел')));
+    }
+
+    start();
+  };
+})(window);
+
+/* formulas.js */
+// Формулы и поиск: найти формулу, раздел теории или вопрос экзамена; собрать шпаргалку и напечатать.
+(function (g) {
+  'use strict';
+  const App = g.App;
+
+  const LIMIT = { formulas: 24, chunks: 12, exam: 8 };
+  const PICK_KEY = 'fizika.sheet';
+
+  // «Ёмкости» и «емкость» должны находить одно и то же: ё → е, окончание отбрасываем.
+  const lower = (s) => String(s).toLowerCase().replace(/ё/g, 'е');
+  const ENDING = /(?:иями|ями|ами|ого|его|ому|ему|ыми|ими|иях|ях|ах|ией|ов|ев|ей|ой|ый|ий|ая|яя|ое|ее|ые|ие|ую|юю|ом|ем|ам|ям|ия|ию|ии|а|я|о|е|ы|и|у|ю|ь|й)$/;
+  const stem = (w) => { const s = w.length > 4 ? w.replace(ENDING, '') : w; return s.length >= 3 ? s : w; };
+  const words = (s) => lower(s).split(/[^a-zа-я0-9]+/).filter(Boolean);
+  const STOP = new Set(['и', 'в', 'на', 'для', 'по', 'из', 'от', 'с', 'к', 'о', 'об', 'формула', 'формулы', 'закон', 'законы']);
+  const text = (s) => words(String(s).replace(/\$[^$]*\$/g, ' ')).join(' ');
+
+  // Все слова запроса должны найтись как начала слов. title — где совпадение ценнее.
+  function score(tokens, title, body) {
+    let sum = 0;
+    for (const t of tokens) {
+      if (` ${title}`.includes(` ${t}`)) sum += 3;
+      else if (` ${body}`.includes(` ${t}`)) sum += 1;
+      else return 0;
+    }
+    return sum;
+  }
+
+  App.initFormulas = function () {
+    const { $, h, tx } = App.ui;
+    const root = $('[data-formulas]');
+    const index = g.INDEX;
+    const allTopics = index.flatMap((s) => s.topics.map((t) => Object.assign({ section: s }, t)));
+
+    // Формула в data.js записана либо голым TeX, либо уже в $$…$$, иногда с текстом рядом.
+    // \displaystyle: иначе дроби на бумаге выходят слишком мелкими.
+    const formula = (f) => tx((/\$/.test(f) ? f.replace(/\$\$/g, '$') : `$${f}$`).replace(/\$([^$]+)\$/g, (_, t) => `$\\displaystyle ${t}$`));
+    const rowOf = ([f, when, name], from) => h('li', { class: 'fm-row' }, h('div', { class: 'fm-name' }, name), h('div', { class: 'fm-tex', html: formula(f) }),
+      h('div', { class: 'fm-when' }, h('span', { html: tx(when || '') }), from ? h('a', { href: `t-${from.id}.html#formulas` }, from.title) : null));
+
+    const docs = allTopics.flatMap((t) => {
+      const title = text(t.title);
+      return [
+        ...t.formulas.map((f) => ({ kind: 'formulas', t, f, title: text(f[2]), body: `${text(f[3])} ${text(f[1])} ${title}` })),
+        ...t.chunks.map(([id, name]) => ({ kind: 'chunks', t, id, name, title: text(name), body: title })),
+      ];
+    }).concat(g.EXAM.flatMap((gr) => gr.list.map((q) => ({ kind: 'exam', q, title: text(q.q), body: text(gr.title) }))));
+
+    // ---------- поиск ----------
+
+    const input = h('input', { type: 'search', id: 'fm-search', class: 'fm-input', placeholder: 'Например: ёмкость конденсатора', autocomplete: 'off', enterkeyhint: 'search' });
+    const status = h('p', { class: 'tr-note', role: 'status' });
+    const found = h('div', { class: 'fm-found' });
+
+    function search() {
+      const all = words(input.value);
+      const useful = all.filter((w) => !STOP.has(w));
+      const tokens = (useful.length ? useful : all).map(stem);
+      const query = tokens.join('').length >= 2;
+      sheet.hidden = query;
+      found.replaceChildren();
+      status.textContent = '';
+      const url = input.value.trim() ? `?q=${encodeURIComponent(input.value.trim())}` : location.pathname.split('/').pop();
+      try { history.replaceState(null, '', url); } catch (e) { /* с диска адрес не меняем */ }
+      if (!query) return;
+      const hits = docs.map((d) => ({ d, s: score(tokens, d.title, d.body) })).filter((x) => x.s).sort((a, b) => b.s - a.s).map((x) => x.d);
+      const part = (kind, title, make) => {
+        const list = hits.filter((d) => d.kind === kind);
+        if (!list.length) return 0;
+        const ul = h('ul', { class: kind === 'formulas' ? 'fm-list' : 'rv-list' }, list.slice(0, LIMIT[kind]).map(make));
+        const rest = list.slice(LIMIT[kind]);
+        const more = rest.length ? h('button', { type: 'button', class: 'btn btn-quiet' }, `Показать ещё ${rest.length}`) : null;
+        if (more) more.addEventListener('click', () => { const added = rest.map(make); ul.append(...added); more.remove(); const a = added[0].querySelector('a'); if (a) a.focus(); });
+        found.append(h('section', {}, h('h2', {}, title), ul, more));
+        return list.length;
+      };
+      const n = part('formulas', 'Формулы', (d) => rowOf(d.f, d.t))
+        + part('chunks', 'Разделы теории', (d) => h('li', {}, h('a', { href: `t-${d.t.id}.html#${d.id}` }, d.name), h('span', { class: 'rv-when' }, d.t.title)))
+        + part('exam', 'Вопросы экзамена', (d) => h('li', {}, h('a', { href: `bilety.html#v${d.q.n}` }, `${d.q.n}. ${d.q.q}`)));
+      status.textContent = n ? `Нашлось: ${n}.` : 'Ничего не нашлось. Попробуй одно слово, например «импульс», или другое название.';
+    }
+
+    let timer = null;
+    input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 120); });
+
+    // ---------- шпаргалка ----------
+
+    let picked = new Set();
+    try { picked = new Set((JSON.parse(localStorage.getItem(PICK_KEY)) || []).filter((id) => index.some((s) => s.id === id))); } catch (e) { /* начнём с пустой */ }
+    if (!picked.size) picked.add(index[0].id);
+
+    const pages = h('div', { class: 'fm-sheet' });
+    const built = {};   // раздел набираем один раз
+    const count = h('p', { class: 'tr-note', role: 'status' });
+    const print = h('button', { type: 'button', class: 'btn-primary', onclick: () => g.print() }, 'Распечатать');
+    const short = h('input', { type: 'checkbox' });
+    short.addEventListener('change', () => pages.classList.toggle('is-short', short.checked));
+
+    function build(s) {
+      if (!built[s.id]) {
+        built[s.id] = h('section', { class: 'fm-section' }, h('h2', {}, `${s.n}. ${s.title}`),
+          s.topics.map((t) => h('div', { class: 'fm-topic' }, h('h3', {}, h('a', { href: `t-${t.id}.html` }, t.title)),
+            h('ul', { class: 'fm-list' }, t.formulas.map((f) => rowOf(f))))));
+      }
+      return built[s.id];
+    }
+
+    function sync() {
+      const list = index.filter((s) => picked.has(s.id));
+      pages.replaceChildren(...list.map(build));
+      const n = list.reduce((a, s) => a + s.topics.reduce((b, t) => b + t.formulas.length, 0), 0);
+      count.textContent = n ? `${n} ${App.plural(n, 'формула', 'формулы', 'формул')}.` : 'Выбери хотя бы один раздел.';
+      print.disabled = !n;
+      try { localStorage.setItem(PICK_KEY, JSON.stringify([...picked])); } catch (e) { /* не важно */ }
+    }
+
+    const chips = index.map((s) => {
+      const b = h('button', { type: 'button', class: 'chip', 'aria-pressed': String(picked.has(s.id)) }, s.title);
+      b.addEventListener('click', () => {
+        if (picked.has(s.id)) picked.delete(s.id); else picked.add(s.id);
+        b.setAttribute('aria-pressed', String(picked.has(s.id)));
+        sync();
+      });
+      return b;
+    });
+
+    const sheet = h('section', { class: 'fm-build' },
+      h('div', { class: 'fm-tools' },
+        h('h2', { id: 'sheet-title' }, 'Шпаргалка'),
+        h('p', {}, 'Выбери разделы. На бумаге формулы встанут в две колонки, без тёмного фона.'),
+        h('div', { class: 'chips', role: 'group', 'aria-labelledby': 'sheet-title' }, chips),
+        count,
+        h('div', { class: 'tr-actions' }, print, h('label', { class: 'fm-short' }, short, ' без пояснений, когда формула верна'))),
+      pages);
+
+    sync();
+    root.replaceChildren(h('div', { class: 'fm-search', role: 'search' }, h('label', { for: 'fm-search' }, 'Что найти'), input, status), found, sheet);
+    const q = new URLSearchParams(location.search).get('q');
+    if (q) { input.value = q; search(); }
+  };
+})(window);
+
+/* offline.js */
+// «Без интернета»: скачать курс в память браузера и поставить сайт как приложение.
+(function (g) {
+  'use strict';
+  const App = g.App;
+  const CACHE = 'fizika-v1';   // то же имя, что в sw.js
+  const PARALLEL = 6;
+
+  // Служебный скрипт браузера работает только у сайта с адресом https (и на localhost).
+  const can = 'serviceWorker' in navigator && g.isSecureContext && /^https?:$/.test(location.protocol) && 'caches' in g;
+  if (can && !/[?&]embed=1/.test(location.search)) {
+    g.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Без интернета не заработает', e)));
+  }
+
+  let installEvent = null;
+  g.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; document.dispatchEvent(new CustomEvent('caninstall')); });
+
+  const keyOf = ([path, , hash]) => new URL(hash ? `${path}?v=${hash}` : path, location.href).href;
+  const mb = (n) => Math.max(1, Math.round(n / 1e6));
+
+  App.initOffline = function () {
+    const { $, h } = App.ui;
+    const root = $('[data-offline]');
+    if (!root) return;
+    if (!can) {
+      root.replaceChildren(h('p', { class: 'tr-note' }, location.protocol === 'file:'
+        ? 'Ты открыл сайт с диска, он и так работает без интернета.'
+        : 'Этот браузер не умеет сохранять сайты. Открой ссылку в Chrome, Safari или Яндекс Браузере.'));
+      return;
+    }
+
+    const bar = h('div', { class: 'xp-bar', role: 'progressbar', 'aria-label': 'Скачано', 'aria-valuemin': '0', 'aria-valuemax': '100', hidden: true }, h('span', {}));
+    const msg = h('p', { class: 'tr-note', role: 'status' });
+    const load = h('button', { type: 'button', class: 'btn-primary', hidden: true }, 'Скачать курс');
+    const install = h('button', { type: 'button', class: 'btn', hidden: true }, 'Поставить как приложение');
+    root.replaceChildren(h('div', { class: 'tr-actions' }, load, install), bar, msg);
+
+    const showInstall = () => { install.hidden = !installEvent; };
+    document.addEventListener('caninstall', showInstall);
+    showInstall();
+    install.addEventListener('click', async () => { const e = installEvent; installEvent = null; install.hidden = true; if (e) await e.prompt(); });
+
+    // Что из списка уже лежит в памяти. Страницы хранятся без метки, поэтому их версию помним отдельно.
+    const PAGES_KEY = 'fizika.offline.pages';
+    const pageMarks = () => { try { return JSON.parse(localStorage.getItem(PAGES_KEY)) || {}; } catch (e) { return {}; } };
+
+    async function plan() {
+      const res = await fetch('files.json', { cache: 'no-cache' });
+      if (!res.ok) throw new Error(`files.json: ${res.status}`);
+      const { files } = await res.json();
+      const cache = await caches.open(CACHE);
+      const have = new Set((await cache.keys()).map((r) => r.url));
+      const marks = pageMarks();
+      const isPage = (f) => f[0].endsWith('.html');
+      const missing = files.filter((f) => (isPage(f) ? !have.has(keyOf([f[0]])) || marks[f[0]] !== f[2] : !have.has(keyOf(f))));
+      return { files, missing, cache, some: files.length - missing.length };
+    }
+
+    const total = (list) => list.reduce((n, f) => n + f[1], 0);
+
+    async function check() {
+      try {
+        const p = await plan();
+        load.hidden = !p.missing.length;
+        if (!p.missing.length) msg.textContent = 'Курс скачан целиком. Он откроется и без интернета.';
+        else {
+          const fresh = !localStorage.getItem(PAGES_KEY);
+          load.textContent = fresh ? 'Скачать курс' : 'Докачать обновления';
+          msg.textContent = `Уйдёт около ${mb(total(p.missing))} МБ трафика, лучше по вайфаю.`;
+        }
+      } catch (e) {
+        msg.textContent = navigator.onLine === false || e instanceof TypeError
+          ? 'Сейчас нет связи. Всё, что уже скачано, открывается.'
+          : 'Список файлов не загрузился. Обнови страницу.';
+      }
+    }
+
+    async function download() {
+      load.disabled = true;
+      bar.hidden = false;
+      msg.textContent = 'Скачиваю…';
+      const fill = bar.firstChild;
+      try {
+        const { files, missing, cache } = await plan();
+        const all = total(missing) || 1;
+        const marks = pageMarks();
+        const queue = missing.slice();
+        const failed = [];
+        let got = 0;
+        const worker = async () => {
+          for (let f = queue.shift(); f; f = queue.shift()) {
+            const page = f[0].endsWith('.html');
+            try {
+              // «reload» — мимо памяти браузера и sw.js: иначе вместо новой версии сохранится вчерашняя.
+              const res = await fetch(page ? f[0] : keyOf(f), { cache: 'reload' });
+              if (!res.ok) throw new Error(String(res.status));
+              await cache.put(page ? keyOf([f[0]]) : keyOf(f), res);
+              if (page) { marks[f[0]] = f[2]; localStorage.setItem(PAGES_KEY, JSON.stringify(marks)); }
+            } catch (e) {
+              if (e && e.name === 'QuotaExceededError') throw e;
+              failed.push(f);
+            }
+            got += f[1];
+            const pct = Math.min(100, Math.round((got / all) * 100));
+            fill.style.width = `${pct}%`;
+            bar.setAttribute('aria-valuenow', String(pct));
+          }
+        };
+        await Promise.all(Array.from({ length: PARALLEL }, worker));
+        // Убираем старые версии, но только когда всё новое на месте.
+        const keep = new Set(files.map((f) => (f[0].endsWith('.html') ? keyOf([f[0]]) : keyOf(f))));
+        if (!failed.length) for (const r of await cache.keys()) if (!r.url.split('?')[0].endsWith('.html') && !keep.has(r.url)) await cache.delete(r);
+        bar.hidden = true;
+        load.disabled = false;
+        if (failed.length) { load.textContent = 'Докачать'; msg.textContent = `Не докачалось файлов: ${failed.length}. Проверь связь и нажми ещё раз, готовое заново не качается.`; }
+        else { load.hidden = true; msg.textContent = 'Готово. Курс откроется и без интернета.'; }
+      } catch (e) {
+        bar.hidden = true;
+        load.disabled = false;
+        msg.textContent = e && e.name === 'QuotaExceededError'
+          ? 'На телефоне не хватило места. Освободи около 80 МБ и нажми ещё раз.'
+          : 'Не получилось: похоже, пропала связь. Нажми ещё раз, готовое заново не качается.';
+      }
+    }
+
+    load.addEventListener('click', download);
+    check();
   };
 })(window);
 
@@ -1404,7 +2352,15 @@
         h('span', { class: 'ri-xp' }, i === 0 ? 'с начала' : `${k.xp} оч.`)));
     });
 
+    const know = Object.keys(P.state.exam).filter((n) => P.ticketState(n) === 'know').length;
+    const due = P.reviewList().filter((x) => !x.done && x.days <= 0).length;
+    $('[data-train="tickets"]').textContent = know ? `знаю ${know} из 91` : 'ещё не начат';
+    $('[data-train="review"]').textContent = due ? `сегодня ${due} ${App.plural(due, 'тема', 'темы', 'тем')}` : 'на сегодня пусто';
+    App.initOffline();
+
     C.sections.forEach((s) => {
+      const final = P.state.finals[s.id];
+      if (final) $(`[data-final-for="${s.id}"]`).textContent = `Итоговая: ${P.grade(final.best)}`;
       const st = P.sectionStats(s);
       const count = $(`[data-count-for="${s.id}"]`);
       count.textContent = st.ready ? `освоено ${st.mastered} из ${st.total}` : 'скоро';
